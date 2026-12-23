@@ -78,6 +78,7 @@ export default function Gallery() {
   const [shareFailed, setShareFailed] = useState(() => new URLSearchParams(window.location.search).has('share') && !supabase)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState('')
   const [dragging, setDragging] = useState(false)
   const [initialLoading, setInitialLoading] = useState(true)
   const [uploadProgress, setUploadProgress] = useState(0)
@@ -368,6 +369,7 @@ export default function Gallery() {
     }
     const uploadCollection = !['All images', 'Favorites'].includes(collection) ? collection : 'Unsorted'
     setUploading(true)
+    setUploadError('')
     setUploadProgress(2)
     setUploadStatus('Preparing your images')
     const uploadedPaths: string[] = []
@@ -466,7 +468,9 @@ export default function Gallery() {
       const migrationHint = /row.level security|permission denied|column .* does not exist/i.test(errorMessage)
         ? ' Check that the latest supabase.sql was run in your project.'
         : ''
-      showToast(`${currentStage} failed: ${errorMessage}.${migrationHint}`, 6500)
+      const message = `${currentStage} failed: ${errorMessage}.${migrationHint}`
+      setUploadError(message)
+      showToast(message, 8500)
       return false
     }
   }
@@ -1028,6 +1032,7 @@ export default function Gallery() {
                 </>
               )}
             </div>
+            {uploadError && <p className="upload-error" role="alert">{uploadError}</p>}
             <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(event) => event.target.files && void addFiles(event.target.files)} />
           </section>
         </div>
