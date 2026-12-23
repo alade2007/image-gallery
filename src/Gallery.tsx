@@ -81,6 +81,7 @@ export default function Gallery() {
   const [dragging, setDragging] = useState(false)
   const [initialLoading, setInitialLoading] = useState(true)
   const [uploadProgress, setUploadProgress] = useState(0)
+  const [uploadStatus, setUploadStatus] = useState('')
   const [toast, setToast] = useState('')
   const [user, setUser] = useState<User | null>(null)
   const [authOpen, setAuthOpen] = useState(false)
@@ -368,14 +369,25 @@ export default function Gallery() {
     const uploadCollection = !['All images', 'Favorites'].includes(collection) ? collection : 'Unsorted'
     setUploading(true)
     setUploadProgress(2)
+    setUploadStatus('Preparing your images')
     const uploadedPaths: string[] = []
     const insertedIds: string[] = []
+    let currentStage = 'Preparing image'
 
     try {
-      const preparedFiles = await Promise.all(selectedFiles.map(stripImageMetadata))
+      const preparedFiles: File[] = []
+      for (let index = 0; index < selectedFiles.length; index += 1) {
+        currentStage = `Preparing image ${index + 1} of ${selectedFiles.length}`
+        setUploadStatus(currentStage)
+        setUploadProgress(2 + Math.round((index / selectedFiles.length) * 13))
+        preparedFiles.push(await stripImageMetadata(selectedFiles[index]))
+      }
+      setUploadProgress(15)
       const additions: GalleryImage[] = []
 
       for (let index = 0; index < preparedFiles.length; index += 1) {
+          currentStage = `Uploading image ${index + 1} of ${preparedFiles.length} to your cloud gallery`
+          setUploadStatus(currentStage)
           const file = preparedFiles[index]
           if (file.size > 10 * 1024 * 1024) throw new Error('Please choose images smaller than 10 MB.')
 
@@ -387,6 +399,9 @@ export default function Gallery() {
             .upload(storagePath, file, { cacheControl: '3600', upsert: false })
           if (uploadError) throw uploadError
           uploadedPaths.push(storagePath)
+          setUploadProgress(15 + Math.round(((index + 0.55) / preparedFiles.length) * 75))
+          currentStage = `Saving image ${index + 1} of ${preparedFiles.length}`
+          setUploadStatus(currentStage)
 
           const name = file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' ')
           const { error: insertError } = await client.from('images').insert({
@@ -424,15 +439,19 @@ export default function Gallery() {
             metadataStripped: true,
             storagePath,
           })
-          setUploadProgress(Math.round(((index + 1) / preparedFiles.length) * 100))
+            setUploadProgress(15 + Math.round(((index + 1) / preparedFiles.length) * 80))
       }
 
+          setUploadProgress(100)
+      currentStage = 'Finishing up'
+          setUploadStatus('Finishing up')
       setImages((current) => [...additions, ...current])
       showToast(`${additions.length} ${additions.length === 1 ? 'image' : 'images'} uploaded`, 2600)
       window.setTimeout(() => {
         setUploading(false)
         setUploadOpen(false)
         setUploadProgress(0)
+        setUploadStatus('')
       }, 420)
       return true
     } catch (error) {
@@ -442,7 +461,12 @@ export default function Gallery() {
       }
       setUploading(false)
       setUploadProgress(0)
-      showToast(error instanceof Error ? error.message : 'Unable to upload image', 3500)
+      setUploadStatus('')
+      const errorMessage = error instanceof Error ? error.message : 'Unexpected upload error.'
+      const migrationHint = /row.level security|permission denied|column .* does not exist/i.test(errorMessage)
+        ? ' Check that the latest supabase.sql was run in your project.'
+        : ''
+      showToast(`${currentStage} failed: ${errorMessage}.${migrationHint}`, 6500)
       return false
     }
   }
@@ -992,7 +1016,7 @@ export default function Gallery() {
                     <div className="progress-ring-inner">{uploadProgress}%</div>
                   </div>
                   <strong>Adding images...</strong>
-                  <span>{uploadProgress === 100 ? 'Finishing up' : 'Processing your files'}</span>
+                  <span>{uploadStatus || 'Preparing your images'}</span>
                 </>
               ) : (
                 <>
