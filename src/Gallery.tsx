@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
-import { CheckCircle2, ChevronDown, Download, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight } from 'lucide-react'
 import './Gallery.css'
 import { supabase, isCloudConfigured } from './lib/supabase'
 import { loadLocalImages, saveLocalImages } from './lib/localImages'
@@ -26,6 +26,11 @@ type GalleryImage = {
 const URL_LIFETIME_SECONDS = 60 * 60
 const URL_REFRESH_MS = 50 * 60 * 1000
 const LOCAL_COLLECTIONS_KEY = 'luma.gallery.local-collections'
+
+function buildUserStoragePath(userId: string, extension: string): string {
+  const safeExtension = extension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg'
+  return `${userId}/${crypto.randomUUID()}.${safeExtension}`
+}
 
 function readLocalCollections(): string[] {
   try {
@@ -106,6 +111,7 @@ export default function Gallery() {
   const [authOpen, setAuthOpen] = useState(false)
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
+  const [authPasswordVisible, setAuthPasswordVisible] = useState(false)
   const [authBusy, setAuthBusy] = useState(false)
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin')
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
@@ -126,7 +132,11 @@ export default function Gallery() {
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setInitialLoading(false), 650)
+    if (!authOpen) setAuthPasswordVisible(false)
+  }, [authOpen])
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setInitialLoading(false), 900)
     return () => window.clearTimeout(timer)
   }, [])
 
@@ -413,7 +423,7 @@ export default function Gallery() {
 
           const id = crypto.randomUUID()
           const extension = file.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg'
-          const storagePath = `${crypto.randomUUID()}.${extension}`
+          const storagePath = buildUserStoragePath(user.id, extension)
           const { error: uploadError } = await client.storage
             .from('gallery-images')
             .upload(storagePath, file, { cacheControl: '3600', upsert: false })
@@ -562,7 +572,7 @@ export default function Gallery() {
         const source = new File([original], image.name, { type: record.mime_type ?? original.type })
         const sanitized = await stripImageMetadata(source)
         const extension = sanitized.type === 'image/png' ? 'png' : sanitized.type === 'image/webp' ? 'webp' : 'jpg'
-        const safePath = `${crypto.randomUUID()}.${extension}`
+        const safePath = buildUserStoragePath(user.id, extension)
         const { error: uploadError } = await supabase.storage
           .from('gallery-images')
           .upload(safePath, sanitized, { contentType: sanitized.type, cacheControl: '3600', upsert: false })
@@ -981,7 +991,15 @@ export default function Gallery() {
             <p>The link may have expired or been revoked by its owner.</p>
             <button className="upload-button" onClick={showGalleryFromShareError}>Back to gallery</button>
           </section>
-        ) : initialLoading || (!localReady && !localFailed && images.length === 0) ? (
+        ) : initialLoading ? (
+          <section className="initial-loader" role="status" aria-live="polite" aria-label="Loading Luma gallery">
+            <div className="initial-loader-orbit">
+              <span className="initial-loader-mark"><Grid2X2 size={24} /></span>
+            </div>
+            <strong>Luma</strong>
+            <span>Preparing your gallery…</span>
+          </section>
+        ) : (!localReady && !localFailed && images.length === 0) ? (
           <section className="gallery-grid skeleton-grid" aria-label="Loading gallery">
             {[0, 1, 2, 3, 4, 5, 6, 7].map((item) => (
               <div className="gallery-skeleton image-enter" style={{ animationDelay: `${item * 55}ms` }} key={item}>
@@ -1149,12 +1167,35 @@ export default function Gallery() {
             </header>
             <form onSubmit={(event) => void submitAuth(event)}>
               <label>Email<input type="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} required autoComplete="email" /></label>
-              <label>Password<input type="password" value={authPassword} onChange={(event) => setAuthPassword(event.target.value)} required minLength={6} autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'} /></label>
+              <label>Password
+                <span className="password-field">
+                  <input
+                    type={authPasswordVisible ? 'text' : 'password'}
+                    value={authPassword}
+                    onChange={(event) => setAuthPassword(event.target.value)}
+                    required
+                    minLength={6}
+                    autoComplete={authMode === 'signup' ? 'new-password' : 'current-password'}
+                  />
+                  <button
+                    type="button"
+                    className="password-toggle"
+                    aria-label={authPasswordVisible ? 'Hide password' : 'Show password'}
+                    aria-pressed={authPasswordVisible}
+                    onClick={() => setAuthPasswordVisible((visible) => !visible)}
+                  >
+                    {authPasswordVisible ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </span>
+              </label>
               <button className="auth-submit" disabled={authBusy} type="submit">
                 {authBusy ? <LoaderCircle className="spin" size={18} /> : authMode === 'signup' ? 'Create account' : 'Sign in'}
               </button>
             </form>
-            <button className="auth-switch" type="button" onClick={() => setAuthMode((mode) => mode === 'signin' ? 'signup' : 'signin')}>
+            <button className="auth-switch" type="button" onClick={() => {
+              setAuthPasswordVisible(false)
+              setAuthMode((mode) => mode === 'signin' ? 'signup' : 'signin')
+            }}>
               {authMode === 'signin' ? 'New here? Create an account' : 'Already have an account? Sign in'}
             </button>
           </section>
