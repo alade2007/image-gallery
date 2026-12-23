@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
-import { CheckCircle2, ChevronDown, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Download, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight } from 'lucide-react'
 import './Gallery.css'
 import { supabase, isCloudConfigured } from './lib/supabase'
 
@@ -19,6 +19,7 @@ type GalleryImage = {
   cloud?: boolean
   owned?: boolean
   metadataStripped?: boolean
+  storagePath?: string
 }
 
 const STORAGE_KEY = 'luma.gallery.images'
@@ -237,6 +238,7 @@ export default function Gallery() {
           cloud: true,
           owned: true,
           metadataStripped: row.metadata_stripped,
+          storagePath: row.storage_path,
         } as GalleryImage
       }))
 
@@ -269,6 +271,25 @@ export default function Gallery() {
       return matchesQuery && matchesCollection && matchesFavorite
     })
   }, [images, query, collection, showFavorites])
+
+  const selectedIndex = selected ? filtered.findIndex((image) => image.id === selected.id) : -1
+
+  useEffect(() => {
+    if (!selected) return
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSelected(null)
+        return
+      }
+      if (event.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return
+      if (event.key === 'ArrowLeft' && selectedIndex > 0) setSelected(filtered[selectedIndex - 1])
+      if (event.key === 'ArrowRight' && selectedIndex >= 0 && selectedIndex < filtered.length - 1) setSelected(filtered[selectedIndex + 1])
+    }
+
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [selected, selectedIndex, filtered])
 
   async function addFiles(files: FileList | File[]) {
     const selectedFiles = Array.from(files).filter((file) => file.type.startsWith('image/'))
@@ -348,6 +369,7 @@ export default function Gallery() {
             cloud: true,
             owned: true,
             metadataStripped: true,
+            storagePath,
           })
           setUploadProgress(Math.round(((index + 1) / preparedFiles.length) * 100))
         }
@@ -464,6 +486,7 @@ export default function Gallery() {
           isPublic: true,
           shareToken: nextToken,
           metadataStripped: true,
+          storagePath: safePath,
         }
         setImages((current) => current.map((item) => item.id === image.id ? updated : item))
         setSelected((current) => current?.id === image.id ? updated : current)
@@ -725,6 +748,56 @@ export default function Gallery() {
     setUploadOpen(true)
   }
 
+  async function downloadImage(image: GalleryImage) {
+    try {
+      let response = await fetch(image.url)
+      if (!response.ok && image.cloud) {
+        const refreshedUrl = await refreshPreview(image)
+        if (refreshedUrl) response = await fetch(refreshedUrl)
+      }
+      if (!response.ok) throw new Error('The image could not be downloaded. The link may have expired or the image is unavailable.')
+      const blobUrl = URL.createObjectURL(await response.blob())
+      const anchor = document.createElement('a')
+      anchor.href = blobUrl
+      anchor.download = `${image.name || 'luma-image'}.${image.type.split('/')[1] || 'jpg'}`
+      document.body.append(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Download failed.')
+      window.setTimeout(() => setToast(''), 3500)
+    }
+  }
+
+  async function refreshPreview(image: GalleryImage): Promise<string | null> {
+    if (!supabase || !image.cloud) return image.url
+
+    if (image.owned && image.storagePath) {
+      const { data, error } = await supabase.storage.from('gallery-images').createSignedUrl(image.storagePath, 60 * 60)
+      if (error || !data?.signedUrl) return null
+      const refreshed = { ...image, url: data.signedUrl }
+      setImages((current) => current.map((item) => item.id === image.id ? refreshed : item))
+      setSelected(refreshed)
+      return refreshed.url
+    }
+
+    if (image.shareToken) {
+      const { data, error } = await supabase.functions.invoke('get-shared-image', { body: { token: image.shareToken } })
+      if (error || !data?.url) return null
+      const refreshed = { ...image, url: data.url }
+      setSelected(refreshed)
+      return refreshed.url
+    }
+
+    return null
+  }
+
+  function navigatePreview(direction: -1 | 1) {
+    const nextIndex = selectedIndex + direction
+    if (nextIndex >= 0 && nextIndex < filtered.length) setSelected(filtered[nextIndex])
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -909,10 +982,18 @@ export default function Gallery() {
       {selected && (
         <div className="lightbox-backdrop" onMouseDown={() => setSelected(null)}>
           <section className="lightbox" onMouseDown={(event) => event.stopPropagation()}>
-            <button className="lightbox-close" onClick={() => setSelected(null)}><X size={20} /></button>
-            <PreviewImage key={selected.id} image={selected} />
+            <header className="lightbox-toolbar">
+              <span className="lightbox-position">{selectedIndex >= 0 ? `${selectedIndex + 1} / ${filtered.length}` : 'Shared image'}</span>
+              <div className="lightbox-toolbar-actions">
+                <button className="viewer-icon-button" aria-label="Download image" title="Download image" onClick={() => void downloadImage(selected)}><Download size={18} /></button>
+                <button className="lightbox-close" aria-label="Close preview" title="Close preview" onClick={() => setSelected(null)}><X size={20} /></button>
+              </div>
+            </header>
+            {selectedIndex > 0 && <button className="viewer-nav viewer-prev" aria-label="Previous image" title="Previous image" onClick={() => navigatePreview(-1)}><ChevronLeft size={22} /></button>}
+            {selectedIndex >= 0 && selectedIndex < filtered.length - 1 && <button className="viewer-nav viewer-next" aria-label="Next image" title="Next image" onClick={() => navigatePreview(1)}><ChevronRight size={22} /></button>}
+            <PreviewImage key={`${selected.id}-${selected.url}`} image={selected} onRetry={() => refreshPreview(selected)} />
             <div className="lightbox-details">
-              <div><h2>{selected.name}</h2>{selected.type && <p>{selected.type} · {Math.round(selected.size / 1024)} KB</p>}</div>
+              <div className="lightbox-meta"><h2>{selected.name}</h2>{selected.type && <p>{selected.type} · {Math.round(selected.size / 1024)} KB</p>}</div>
               {(selected.owned || !selected.cloud) && (
                 <label className="collection-picker" aria-label="Move to collection">
                   <select value={selected.collection} onChange={(event) => void moveImageToCollection(selected, event.target.value)}>
@@ -921,11 +1002,11 @@ export default function Gallery() {
                 </label>
               )}
               <div className="detail-actions">
-                {(selected.owned || !selected.cloud) && <button onClick={() => void toggleFavorite(selected.id)} className={selected.favorite ? 'active' : ''}><Heart size={17} fill={selected.favorite ? 'currentColor' : 'none'} /> Favorite</button>}
-                {selected.owned && <button onClick={() => void shareImage(selected)} title="Share image"><Share2 size={17} /> Share</button>}
-                {selected.owned && <button onClick={() => void copyShareLink(selected)} title="Copy share link"><Link2 size={17} /> Copy link</button>}
-                {selected.owned && selected.isPublic && <button className="revoke-share" onClick={() => void revokeShare(selected)} title="Revoke share link"><X size={17} /> Revoke</button>}
-                {(selected.owned || !selected.cloud) && <button className="delete" aria-label="Delete image" onClick={() => void deleteImage(selected.id)} title="Delete image"><Trash2 size={17} /></button>}
+                {(selected.owned || !selected.cloud) && <button aria-label={selected.favorite ? 'Remove from favorites' : 'Add to favorites'} title={selected.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void toggleFavorite(selected.id)} className={selected.favorite ? 'active' : ''}><Heart size={17} fill={selected.favorite ? 'currentColor' : 'none'} /><span>Favorite</span></button>}
+                {selected.owned && <button aria-label="Share image" title="Share image" onClick={() => void shareImage(selected)}><Share2 size={17} /><span>Share</span></button>}
+                {selected.owned && <button aria-label="Copy share link" title="Copy share link" onClick={() => void copyShareLink(selected)}><Link2 size={17} /><span>Copy link</span></button>}
+                {selected.owned && selected.isPublic && <button className="revoke-share" aria-label="Revoke share link" title="Revoke share link" onClick={() => void revokeShare(selected)}><X size={17} /><span>Revoke</span></button>}
+                {(selected.owned || !selected.cloud) && <button className="delete" aria-label="Delete image" title="Delete image" onClick={() => void deleteImage(selected.id)}><Trash2 size={17} /><span>Delete</span></button>}
               </div>
             </div>
           </section>
@@ -1031,15 +1112,26 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
   )
 }
 
-function PreviewImage({ image }: { image: GalleryImage }) {
+function PreviewImage({ image, onRetry }: { image: GalleryImage; onRetry: () => Promise<string | null> }) {
   const [loaded, setLoaded] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [retrying, setRetrying] = useState(false)
+
+  async function retryImage() {
+    setRetrying(true)
+    const refreshedUrl = await onRetry()
+    setRetrying(false)
+    if (refreshedUrl) {
+      setFailed(false)
+      setLoaded(false)
+    }
+  }
 
   return (
     <div className="preview-frame">
       {!loaded && <div className="preview-skeleton"><LoaderCircle className="spin" size={30} /></div>}
       {failed ? (
-        <div className="preview-error"><ImageOff size={28} /><strong>Image unavailable</strong><span>Close this preview and refresh the gallery to try again.</span></div>
+        <div className="preview-error"><ImageOff size={28} /><strong>Image unavailable</strong><span>The image link may have expired or the file could not be reached.</span><button onClick={() => void retryImage()} disabled={retrying}>{retrying ? <LoaderCircle className="spin" size={16} /> : 'Try again'}</button></div>
       ) : (
         <img
           src={image.url}

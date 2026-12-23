@@ -265,14 +265,16 @@ button {
 }
 
 .gallery-grid {
-    columns: 4 220px;
-    column-gap: 14px
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+    align-items: start;
+    gap: 14px
 }
 
 .gallery-card {
-    break-inside: avoid;
     position: relative;
-    margin: 0 0 14px;
+    min-width: 0;
+    margin: 0;
     overflow: hidden;
     border-radius: 9px;
     background: #eef0f4;
@@ -282,7 +284,8 @@ button {
 .gallery-card img {
     display: block;
     width: 100%;
-    height: auto
+    aspect-ratio: 4 / 3;
+    object-fit: cover
 }
 
 .card-overlay {
@@ -688,9 +691,6 @@ button {
         padding: 20px 20px 50px
     }
 
-    .gallery-grid {
-        columns: 3 180px
-    }
 }
 
 @media(max-width:620px) {
@@ -738,15 +738,6 @@ button {
         width: 38px;
         padding: 0;
         justify-content: center
-    }
-
-    .gallery-grid {
-        columns: 2 140px;
-        column-gap: 8px
-    }
-
-    .gallery-card {
-        margin-bottom: 8px
     }
 
     .card-overlay {
@@ -801,24 +792,11 @@ button {
 }
 
 .gallery-skeleton {
-    break-inside: avoid;
-    margin: 0 0 14px;
+    margin: 0;
     border-radius: 9px;
     background: #eceef3;
-    height: 220px;
+    aspect-ratio: 4 / 3;
     overflow: hidden
-}
-
-.gallery-skeleton:nth-child(3n+1) {
-    height: 280px
-}
-
-.gallery-skeleton:nth-child(4n+2) {
-    height: 190px
-}
-
-.gallery-skeleton:nth-child(5n+3) {
-    height: 330px
 }
 
 .image-skeleton,
@@ -1065,11 +1043,11 @@ body {
 }
 
 .gallery-grid {
-    column-width: clamp(150px, 22vw, 260px)
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr))
 }
 
 .gallery-card {
-    break-inside: avoid
+    min-width: 0
 }
 
 .lightbox-details>div:first-child {
@@ -1101,7 +1079,8 @@ body {
     }
 
     .gallery-grid {
-        column-width: clamp(170px, 28vw, 250px)
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+        gap: 12px
     }
 
     .topbar {
@@ -1285,17 +1264,16 @@ body {
     }
 
     .gallery-grid {
-        column-width: calc((100vw - 32px)/2);
-        column-gap: 8px
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px
     }
 
     .gallery-card {
-        margin-bottom: 8px;
         border-radius: 7px
     }
 
     .gallery-skeleton {
-        margin-bottom: 8px
+        border-radius: 7px
     }
 
     .card-overlay {
@@ -1440,8 +1418,8 @@ body {
     }
 
     .gallery-grid {
-        column-width: calc((100vw - 26px)/2);
-        column-gap: 7px
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px
     }
 
     .nav-item {
@@ -1705,7 +1683,10 @@ body {
 .account-button:focus-visible,
 .account-signout:focus-visible,
 .signout-actions button:focus-visible,
-.gallery-card:focus-visible {
+.gallery-card:focus-visible,
+.viewer-icon-button:focus-visible,
+.viewer-nav:focus-visible,
+.detail-actions button:focus-visible {
     outline: 3px solid rgba(105, 81, 213, .45);
     outline-offset: 3px
 }
@@ -1718,6 +1699,335 @@ body {
     .signout-actions button {
         flex: 1 1 0;
         padding-inline: 8px
+    }
+}
+
+.lightbox {
+    width: min(1200px, 96vw);
+    height: min(860px, 92dvh);
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, .09);
+    background: #121317;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, .38)
+}
+
+.lightbox-toolbar {
+    position: relative;
+    z-index: 3;
+    min-height: 54px;
+    flex: 0 0 54px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, .08);
+    background: #17181d
+}
+
+.lightbox-position {
+    color: #b7bbc5;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums
+}
+
+.lightbox-toolbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px
+}
+
+.viewer-icon-button,
+.lightbox-toolbar .lightbox-close {
+    position: static;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border: 1px solid #383a43;
+    border-radius: 8px;
+    background: #25272e;
+    color: #e4e6ec
+}
+
+.lightbox-toolbar .lightbox-close:hover,
+.viewer-icon-button:hover {
+    background: #343640
+}
+
+.preview-frame {
+    width: auto;
+    height: auto;
+    min-height: 0;
+    flex: 1 1 auto;
+    margin: 0 58px;
+    overflow: hidden;
+    background-color: #111216;
+    background-image: radial-gradient(rgba(255, 255, 255, .04) 1px, transparent 1px);
+    background-size: 18px 18px
+}
+
+.preview-frame>img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain
+}
+
+.viewer-nav {
+    position: absolute;
+    z-index: 2;
+    top: 50%;
+    width: 42px;
+    height: 42px;
+    display: grid;
+    place-items: center;
+    transform: translateY(-50%);
+    border: 1px solid rgba(255, 255, 255, .14);
+    border-radius: 50%;
+    background: rgba(37, 39, 46, .92);
+    color: #f3f4f7;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .2);
+    transition: background .18s ease, transform .18s ease
+}
+
+.viewer-nav:hover {
+    transform: translateY(-50%) scale(1.05);
+    background: #454751
+}
+
+.viewer-prev {
+    left: 15px
+}
+
+.viewer-next {
+    right: 15px
+}
+
+.lightbox-details {
+    min-height: 74px;
+    height: auto;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 16px;
+    border-top: 1px solid rgba(255, 255, 255, .08);
+    background: #17181d
+}
+
+.lightbox-meta {
+    flex: 1 1 180px;
+    min-width: 0
+}
+
+.lightbox-meta h2 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap
+}
+
+.detail-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex: 0 1 auto;
+    gap: 6px
+}
+
+.detail-actions button {
+    min-width: 38px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 0 10px;
+    border: 1px solid #393b45;
+    border-radius: 8px;
+    background: #25272e;
+    color: #e0e2e8;
+    white-space: nowrap
+}
+
+.detail-actions button:hover {
+    background: #343640
+}
+
+.detail-actions button.active {
+    border-color: rgba(237, 115, 146, .45);
+    color: #f08ba4
+}
+
+.detail-actions .delete {
+    color: #f0a2ad
+}
+
+.revoke-share span {
+    color: #f0b5be
+}
+
+.collection-picker {
+    flex: 0 0 auto
+}
+
+.collection-picker select {
+    max-width: 180px
+}
+
+.preview-error button {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 5px;
+    padding: 0 13px;
+    border: 1px solid #555866;
+    border-radius: 8px;
+    background: #292b34;
+    color: #f0f1f5;
+    font-size: 12px;
+    font-weight: 700
+}
+
+.preview-error button:disabled {
+    opacity: .65
+}
+
+@media(max-width:900px) {
+    .lightbox-details {
+        gap: 9px;
+        padding-inline: 12px
+    }
+
+    .lightbox-meta {
+        flex-basis: 135px
+    }
+
+    .detail-actions button {
+        gap: 5px;
+        padding-inline: 8px;
+        font-size: 11px
+    }
+}
+
+@media(max-width:620px) {
+    .lightbox {
+        width: 100%;
+        height: 100dvh;
+        max-height: 100dvh;
+        border: 0
+    }
+
+    .lightbox-toolbar {
+        min-height: 50px;
+        flex-basis: 50px;
+        padding-inline: 12px
+    }
+
+    .viewer-icon-button,
+    .lightbox-toolbar .lightbox-close {
+        width: 36px;
+        height: 36px
+    }
+
+    .preview-frame {
+        width: auto;
+        height: auto;
+        min-height: 0;
+        margin: 0 42px
+    }
+
+    .viewer-nav {
+        width: 36px;
+        height: 36px
+    }
+
+    .viewer-prev {
+        left: 5px
+    }
+
+    .viewer-next {
+        right: 5px
+    }
+
+    .lightbox-details {
+        min-height: 0;
+        flex-wrap: wrap;
+        gap: 9px;
+        padding: 12px 10px calc(10px + env(safe-area-inset-bottom))
+    }
+
+    .lightbox-meta {
+        order: 0;
+        flex: 1 1 calc(100% - 130px);
+        max-width: none
+    }
+
+    .collection-picker {
+        order: 1;
+        flex: 0 1 125px
+    }
+
+    .collection-picker select {
+        width: 100%;
+        max-width: 100%;
+        height: 34px
+    }
+
+    .detail-actions {
+        order: 2;
+        width: 100%;
+        flex: 0 0 100%;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 6px
+    }
+
+    .detail-actions button,
+    .detail-actions button:not(.delete) {
+        width: 40px;
+        min-width: 40px;
+        height: 40px;
+        flex: 0 0 40px;
+        gap: 0;
+        padding: 0
+    }
+
+    .detail-actions button span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap
+    }
+
+    .lightbox-details>div:first-child {
+        max-width: none
+    }
+}
+
+@media(max-width:360px) {
+    .preview-frame {
+        margin-inline: 38px
+    }
+
+    .detail-actions {
+        justify-content: center
+    }
+}
+
+@media(max-height:500px) and (orientation:landscape) {
+    .lightbox-toolbar {
+        min-height: 42px;
+        flex-basis: 42px
+    }
+
+    .lightbox-details {
+        padding-block: 7px
     }
 }
 
