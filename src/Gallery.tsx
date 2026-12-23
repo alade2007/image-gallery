@@ -125,7 +125,7 @@ export default function Gallery() {
     }).catch(() => {
       if (cancelled) return
       setLocalFailed(true)
-      showToast('Browser storage is unavailable. Local images will not be saved.', 5000)
+      showToast('Could not read older device-only images. Cloud uploads are unaffected.', 5000)
     })
     return () => { cancelled = true }
   }, [showToast])
@@ -133,7 +133,7 @@ export default function Gallery() {
   useEffect(() => {
     if (!localReady) return
     void saveLocalImages(images.filter((image) => !image.cloud))
-      .catch(() => showToast('Could not save to this browser. Free up space and try again.', 5000))
+      .catch(() => showToast('Could not save your existing device-only images.', 5000))
   }, [images, localReady, showToast])
 
   useEffect(() => {
@@ -342,24 +342,30 @@ export default function Gallery() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [selected, selectedIndex, filtered])
 
-  async function addFiles(files: FileList | File[]) {
+  async function addFiles(files: FileList | File[]): Promise<boolean> {
     const selectedFiles = Array.from(files).filter((file) => file.type.startsWith('image/'))
-    if (!selectedFiles.length) return
-    const rawLimit = supabase && user ? 15 : 6
+    if (!selectedFiles.length) return false
+    if (!isCloudConfigured || !supabase) {
+      showToast('Cloud uploads are unavailable. Configure Supabase to save images online.', 4500)
+      return false
+    }
+    if (!user) {
+      setAuthOpen(true)
+      showToast('Sign in before uploading to your cloud gallery.', 3500)
+      return false
+    }
+
+    const client = supabase
+    const rawLimit = 15
     if (selectedFiles.some((file) => file.size > rawLimit * 1024 * 1024)) {
       showToast(`Choose files smaller than ${rawLimit} MB before metadata cleanup.`, 3500)
-      return
+      return false
     }
     if (selectedFiles.length > 12) {
       showToast('Upload up to 12 images at a time.', 3000)
-      return
+      return false
     }
     const uploadCollection = !['All images', 'Favorites'].includes(collection) ? collection : 'Unsorted'
-    if (isCloudConfigured && !user) {
-      showToast('Sign in before uploading to your private gallery.', 3000)
-      return
-    }
-
     setUploading(true)
     setUploadProgress(2)
     const uploadedPaths: string[] = []
@@ -369,22 +375,21 @@ export default function Gallery() {
       const preparedFiles = await Promise.all(selectedFiles.map(stripImageMetadata))
       const additions: GalleryImage[] = []
 
-      if (supabase && user) {
-        for (let index = 0; index < preparedFiles.length; index += 1) {
+      for (let index = 0; index < preparedFiles.length; index += 1) {
           const file = preparedFiles[index]
           if (file.size > 10 * 1024 * 1024) throw new Error('Please choose images smaller than 10 MB.')
 
           const id = crypto.randomUUID()
           const extension = file.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg'
           const storagePath = `${crypto.randomUUID()}.${extension}`
-          const { error: uploadError } = await supabase.storage
+          const { error: uploadError } = await client.storage
             .from('gallery-images')
             .upload(storagePath, file, { cacheControl: '3600', upsert: false })
           if (uploadError) throw uploadError
           uploadedPaths.push(storagePath)
 
           const name = file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' ')
-          const { error: insertError } = await supabase.from('images').insert({
+          const { error: insertError } = await client.from('images').insert({
             id,
             user_id: user.id,
             name,
@@ -400,7 +405,7 @@ export default function Gallery() {
           if (insertError) throw insertError
           insertedIds.push(id)
 
-          const { data: signed, error: signedError } = await supabase.storage
+          const { data: signed, error: signedError } = await client.storage
             .from('gallery-images')
             .createSignedUrl(storagePath, URL_LIFETIME_SECONDS)
           if (signedError) throw signedError
@@ -420,30 +425,6 @@ export default function Gallery() {
             storagePath,
           })
           setUploadProgress(Math.round(((index + 1) / preparedFiles.length) * 100))
-        }
-      } else {
-        for (let index = 0; index < preparedFiles.length; index += 1) {
-          const file = preparedFiles[index]
-          if (file.size > 3 * 1024 * 1024) throw new Error('Local-only uploads must be smaller than 3 MB.')
-          const url = await new Promise<string>((resolve, reject) => {
-            const reader = new FileReader()
-            reader.onload = () => resolve(String(reader.result))
-            reader.onerror = () => reject(reader.error)
-            reader.readAsDataURL(file)
-          })
-          additions.push({
-            id: crypto.randomUUID(),
-            name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
-            url,
-            size: file.size,
-            type: file.type,
-            createdAt: new Date().toISOString(),
-            favorite: false,
-            collection: uploadCollection,
-            metadataStripped: true,
-          })
-          setUploadProgress(Math.round(((index + 1) / preparedFiles.length) * 100))
-        }
       }
 
       setImages((current) => [...additions, ...current])
@@ -453,14 +434,47 @@ export default function Gallery() {
         setUploadOpen(false)
         setUploadProgress(0)
       }, 420)
+      return true
     } catch (error) {
-      if (supabase && uploadedPaths.length) {
-        await supabase.storage.from('gallery-images').remove(uploadedPaths)
-        if (insertedIds.length) await supabase.from('images').delete().in('id', insertedIds)
+      if (uploadedPaths.length) {
+        await client.storage.from('gallery-images').remove(uploadedPaths)
+        if (insertedIds.length) await client.from('images').delete().in('id', insertedIds)
       }
       setUploading(false)
       setUploadProgress(0)
       showToast(error instanceof Error ? error.message : 'Unable to upload image', 3500)
+      return false
+    }
+  }
+
+  async function syncLocalImageToCloud(image: GalleryImage) {
+    if (!isCloudConfigured || !supabase) {
+      showToast('Configure Supabase before moving this image to the cloud.', 4500)
+      return
+    }
+    if (!user) {
+      setAuthOpen(true)
+      showToast('Sign in to move this image to your cloud gallery.', 3500)
+      return
+    }
+
+    try {
+      const response = await fetch(image.url)
+      if (!response.ok) throw new Error('Could not read the device-only image.')
+      const blob = await response.blob()
+      const extension = image.type.split('/')[1] || 'jpg'
+      const file = new File([blob], `${image.name}.${extension}`, { type: image.type || blob.type })
+      setUploadOpen(true)
+      const uploaded = await addFiles([file])
+      if (!uploaded) return
+
+      const remainingLocalImages = images.filter((item) => !item.cloud && item.id !== image.id)
+      await saveLocalImages(remainingLocalImages)
+      setImages((current) => current.filter((item) => item.id !== image.id))
+      setSelected(null)
+      showToast('Image is now saved to your cloud gallery.', 3500)
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not move this image to cloud storage.', 4000)
     }
   }
 
@@ -762,7 +776,11 @@ export default function Gallery() {
   }
 
   function openUpload() {
-    if (isCloudConfigured && !user) {
+    if (!isCloudConfigured || !supabase) {
+      showToast('Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY before uploading to cloud.', 4500)
+      return
+    }
+    if (!user) {
       setAuthOpen(true)
       return
     }
@@ -848,7 +866,7 @@ export default function Gallery() {
 
         <div className="sidebar-footer">
           <button className="storage-card">
-            <span><strong>Local library</strong><small>{Math.max(images.length, 0)} {images.length === 1 ? 'image' : 'images'} stored</small></span>
+            <span><strong>Cloud library</strong><small>{images.filter((image) => image.cloud).length} synced · {images.filter((image) => !image.cloud).length} on this device</small></span>
             <ChevronDown size={16} />
           </button>
           <div className="profile">
@@ -928,9 +946,9 @@ export default function Gallery() {
         ) : filtered.length === 0 ? (
           <section className="empty-state">
             <div className="empty-icon"><ImagePlus size={28} /></div>
-            <h2>Your gallery is ready</h2>
-            <p>Upload images to organize, favorite, and share them.</p>
-            <button className="upload-button" onClick={openUpload}><Upload size={17} /> Upload your first image</button>
+            <h2>{!isCloudConfigured ? 'Connect your cloud gallery' : !user ? 'Sign in to your cloud gallery' : 'Your cloud gallery is ready'}</h2>
+            <p>{!isCloudConfigured ? 'Configure Supabase to save images online and access them across devices.' : !user ? 'Sign in to upload and sync images across your devices.' : 'Upload images to keep them in your private cloud gallery.'}</p>
+            <button className="upload-button" onClick={openUpload}><Upload size={17} /> {user ? 'Upload your first image' : 'Continue to cloud upload'}</button>
           </section>
         ) : (
           <section className="gallery-grid">
@@ -950,7 +968,7 @@ export default function Gallery() {
       {uploadOpen && (
         <div className="modal-backdrop" onMouseDown={() => setUploadOpen(false)}>
           <section className="upload-modal" onMouseDown={(event) => event.stopPropagation()}>
-            <header><div><h2>Upload images</h2><p>Add files to your local library</p></div><button onClick={() => setUploadOpen(false)}><X size={18} /></button></header>
+            <header><div><h2>Upload to cloud</h2><p>Your private images sync across your devices.</p></div><button onClick={() => setUploadOpen(false)}><X size={18} /></button></header>
             <div
               role="button"
               tabIndex={uploading ? -1 : 0}
@@ -982,7 +1000,7 @@ export default function Gallery() {
                   <strong>Drop images here</strong>
                   <span>or click to browse</span>
                   <span className="upload-hint">JPEG, PNG, or WebP · embedded location and camera data removed</span>
-                  <span className="upload-hint">{user ? 'Up to 10 MB per image' : 'Up to 3 MB per image · stored in this browser'}</span>
+                  <span className="upload-hint">Up to 15 MB selected · stored in your private cloud library</span>
                 </>
               )}
             </div>
@@ -1020,7 +1038,7 @@ export default function Gallery() {
             {selectedIndex >= 0 && selectedIndex < filtered.length - 1 && <button className="viewer-nav viewer-next" aria-label="Next image" title="Next image" onClick={() => navigatePreview(1)}><ChevronRight size={22} /></button>}
             <PreviewImage key={`${selected.id}-${selected.url}`} image={selected} onRetry={() => refreshPreview(selected)} />
             <div className="lightbox-details">
-              <div className="lightbox-meta"><h2>{selected.name}</h2>{selected.type && <p>{selected.type} · {Math.round(selected.size / 1024)} KB</p>}</div>
+              <div className="lightbox-meta"><h2>{selected.name}</h2>{selected.type ? <p>{selected.type} · {Math.round(selected.size / 1024)} KB</p> : !selected.cloud && <p>Stored on this device only</p>}</div>
               {(selected.owned || !selected.cloud) && (
                 <label className="collection-picker" aria-label="Move to collection">
                   <select value={selected.collection} onChange={(event) => void moveImageToCollection(selected, event.target.value)}>
@@ -1030,6 +1048,7 @@ export default function Gallery() {
               )}
               <div className="detail-actions">
                 {(selected.owned || !selected.cloud) && <button aria-label={selected.favorite ? 'Remove from favorites' : 'Add to favorites'} title={selected.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void toggleFavorite(selected.id)} className={selected.favorite ? 'active' : ''}><Heart size={17} fill={selected.favorite ? 'currentColor' : 'none'} /><span>Favorite</span></button>}
+                {!selected.cloud && <button aria-label="Save this image to cloud" title="Save this image to cloud" onClick={() => void syncLocalImageToCloud(selected)}><Upload size={17} /><span>Save to cloud</span></button>}
                 {selected.owned && <button aria-label="Share image" title="Share image" onClick={() => void shareImage(selected)}><Share2 size={17} /><span>Share</span></button>}
                 {selected.owned && <button aria-label="Copy share link" title="Copy share link" onClick={() => void copyShareLink(selected)}><Link2 size={17} /><span>Copy link</span></button>}
                 {selected.owned && selected.isPublic && <button className="revoke-share" aria-label="Revoke share link" title="Revoke share link" onClick={() => void revokeShare(selected)}><X size={17} /><span>Revoke</span></button>}
