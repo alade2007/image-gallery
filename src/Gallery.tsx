@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
-import { Bell, CheckCircle2, ChevronDown, Grid2X2, Heart, ImagePlus, Link2, LoaderCircle, Search, Share2, Trash2, Upload, X } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Grid2X2, Heart, ImagePlus, Link2, LoaderCircle, Search, Share2, Trash2, Upload, UserRound, X } from 'lucide-react'
 import './Gallery.css'
 import { supabase, isCloudConfigured } from './lib/supabase'
 
@@ -389,7 +389,13 @@ export default function Gallery() {
               <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search images" />
               {query && <button aria-label="Clear search" onClick={() => setQuery('')}><X size={15} /></button>}
             </label>
-            <button className="icon-button" aria-label="Notifications"><Bell size={18} /></button>
+            {isCloudConfigured && (
+              <button
+                className="icon-button account-button"
+                aria-label={user ? 'Sign out' : 'Sign in'}
+                onClick={() => user ? void signOut() : setAuthOpen(true)}
+              ><UserRound size={18} /></button>
+            )}
             <button className="upload-button" onClick={openUpload}><Upload size={17} /> Upload</button>
           </div>
         </header>
