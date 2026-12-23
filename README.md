@@ -1,6 +1,6 @@
 # Luma Image Gallery
 
-A responsive React image gallery with local persistence, search, collections, favorites, image preview, native sharing, upload drag-and-drop, and Supabase integration scaffolding.
+A responsive image gallery with local persistence, private Supabase uploads, image search, collections, favorites, and revocable share links. Images are re-encoded in the browser before storage to remove embedded EXIF metadata.
 
 ## Run locally
 
@@ -15,11 +15,26 @@ npm run dev
 npm run build
 ```
 
-## Cloud setup
+## Supabase setup
 
 1. Copy `.env.example` to `.env.local`.
 2. Add your Supabase project URL and anon key.
-3. Run `supabase.sql` in the Supabase SQL editor.
-4. Restart the development server.
+3. Run `supabase.sql` in the Supabase SQL editor. This keeps the bucket private, removes anonymous table access, adds per-user collections and share tokens, and revokes older public links. Owners can create fresh links from the updated app. Re-running the SQL does not revoke links created with tokens.
+4. Install the Supabase CLI and link this folder to your project with `supabase link`.
+5. Set the Edge Function service key as a server-only secret:
 
-The app currently uses browser local storage for images so it works immediately. Supabase credentials enable the included typed client for the next stage of cloud auth and sync.
+	```bash
+	supabase secrets set SUPABASE_SERVICE_ROLE_KEY=YOUR_SERVICE_ROLE_KEY
+	```
+
+6. Deploy the token lookup function:
+
+	```bash
+	supabase functions deploy get-shared-image
+	```
+
+7. Restart the app locally or redeploy on Netlify after updating its `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` build environment variables.
+
+Never add the service-role key to `.env.local`, any `VITE_` variable, or frontend code. The function uses it only inside Supabase Edge Functions to issue a short-lived URL for a valid share token. Share tokens are revocable; URLs already issued may work for up to 60 seconds after revocation.
+
+Local-only uploads remain browser-local and cannot be shared across devices. Cloud uploads require signing in. Signing out clears this device's session and cached cloud images from the UI; it does not delete the account, images, collections, or shares stored in Supabase.

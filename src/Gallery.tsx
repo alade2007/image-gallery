@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
-import { CheckCircle2, ChevronDown, Grid2X2, Heart, ImagePlus, Link2, LoaderCircle, Search, Share2, Trash2, Upload, UserRound, X } from 'lucide-react'
+import { CheckCircle2, ChevronDown, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X } from 'lucide-react'
 import './Gallery.css'
 import { supabase, isCloudConfigured } from './lib/supabase'
 
@@ -14,28 +14,76 @@ type GalleryImage = {
   createdAt: string
   favorite: boolean
   collection: string
+  shareToken?: string | null
+  isPublic?: boolean
+  cloud?: boolean
+  owned?: boolean
+  metadataStripped?: boolean
 }
 
 const STORAGE_KEY = 'luma.gallery.images'
+const LOCAL_COLLECTIONS_KEY = 'luma.gallery.local-collections'
 
 function readStoredImages(): GalleryImage[] {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
+    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]') as GalleryImage[]
+    return stored.filter((image) => !image.cloud)
   } catch {
     return []
   }
 }
 
+function readLocalCollections(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_COLLECTIONS_KEY) ?? '[]')
+  } catch {
+    return []
+  }
+}
+
+async function stripImageMetadata(file: File): Promise<File> {
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    throw new Error('For privacy and reliable metadata removal, upload JPEG, PNG, or WebP images.')
+  }
+
+  const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
+  if (bitmap.width * bitmap.height > 40_000_000) {
+    bitmap.close()
+    throw new Error('This image is too large to safely process in the browser.')
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = bitmap.width
+  canvas.height = bitmap.height
+  const context = canvas.getContext('2d')
+  if (!context) {
+    bitmap.close()
+    throw new Error('This browser could not prepare the image for upload.')
+  }
+
+  context.drawImage(bitmap, 0, 0)
+  bitmap.close()
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob((result) => result ? resolve(result) : reject(new Error('Could not process this image.')), file.type, 0.92)
+  })
+  const extension = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg'
+  const name = file.name.replace(/\.[^.]+$/, '')
+  return new File([blob], `${name}.${extension}`, { type: blob.type, lastModified: Date.now() })
+}
+
 export default function Gallery() {
   const [images, setImages] = useState<GalleryImage[]>(readStoredImages)
+  const [localCollections, setLocalCollections] = useState<string[]>(readLocalCollections)
+  const [cloudCollections, setCloudCollections] = useState<string[]>([])
   const [query, setQuery] = useState('')
   const [collection, setCollection] = useState('All images')
   const [showFavorites, setShowFavorites] = useState(false)
   const [selected, setSelected] = useState<GalleryImage | null>(() => {
     const shareId = new URLSearchParams(window.location.search).get('share')
     if (!shareId) return null
-    return readStoredImages().find((image) => image.id === shareId) ?? null
+    return readStoredImages().find((image) => image.shareToken === shareId) ?? null
   })
+  const [shareLoading, setShareLoading] = useState(() => new URLSearchParams(window.location.search).has('share') && !!supabase)
+  const [shareFailed, setShareFailed] = useState(() => new URLSearchParams(window.location.search).has('share') && !supabase)
   const [uploadOpen, setUploadOpen] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -48,7 +96,13 @@ export default function Gallery() {
   const [authPassword, setAuthPassword] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin')
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const [signoutConfirmOpen, setSignoutConfirmOpen] = useState(false)
+  const [signingOut, setSigningOut] = useState(false)
+  const [collectionOpen, setCollectionOpen] = useState(false)
+  const [collectionName, setCollectionName] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
+  const accountMenuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const timer = window.setTimeout(() => setInitialLoading(false), 650)
@@ -56,8 +110,30 @@ export default function Gallery() {
   }, [])
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(images))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(images.filter((image) => !image.cloud)))
   }, [images])
+
+  useEffect(() => {
+    localStorage.setItem(LOCAL_COLLECTIONS_KEY, JSON.stringify(localCollections))
+  }, [localCollections])
+
+  useEffect(() => {
+    if (!accountMenuOpen) return
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!accountMenuRef.current?.contains(event.target as Node)) setAccountMenuOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAccountMenuOpen(false)
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [accountMenuOpen])
 
   useEffect(() => {
     if (!supabase) return
@@ -65,52 +141,53 @@ export default function Gallery() {
     void supabase.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null))
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null)
+      if (!session?.user) {
+        setImages((current) => current.filter((image) => !image.owned))
+        setSelected((current) => current?.owned ? null : current)
+        setCloudCollections([])
+      }
     })
 
     return () => data.subscription.unsubscribe()
   }, [])
 
   useEffect(() => {
-    if (!isCloudConfigured || !supabase) return
+    const shareToken = new URLSearchParams(window.location.search).get('share')
+    if (!shareToken || !supabase) return
     const client = supabase
 
-    const loadCloudImages = async () => {
-      const { data: publicData } = await client
-        .from('images')
-        .select('*')
-        .eq('is_public', true)
-        .order('created_at', { ascending: false })
-
-      const publicImages = await Promise.all((publicData ?? []).map(async (row) => {
-        const { data: signed } = await client.storage
-          .from('gallery-images')
-          .createSignedUrl(row.storage_path, 60 * 60)
-
-        return {
-          id: row.id,
-          name: row.name,
-          url: signed?.signedUrl ?? '',
-          size: row.size_bytes,
-          type: row.mime_type ?? 'image',
-          createdAt: row.created_at,
-          favorite: row.favorite,
-          collection: row.collection,
-        } as GalleryImage
-      }))
-
-      setImages((current) => {
-        const cloudIds = new Set(publicImages.map((image) => image.id))
-        const localOnly = current.filter((image) => !cloudIds.has(image.id))
-        return [...publicImages.filter((image) => image.url), ...localOnly]
+    const loadSharedImage = async () => {
+      const { data, error } = await client.functions.invoke('get-shared-image', {
+        body: { token: shareToken },
       })
 
-      const shareId = new URLSearchParams(window.location.search).get('share')
-      if (shareId) {
-        setSelected(publicImages.find((image) => image.id === shareId) ?? null)
+      if (error || !data?.url) {
+        setShareFailed(true)
+        setToast('This share link is invalid or has been revoked.')
+        window.setTimeout(() => setToast(''), 3500)
+        setShareLoading(false)
+        return
       }
+
+      const sharedImage: GalleryImage = {
+        id: data.id,
+        name: data.name,
+        url: data.url,
+        size: 0,
+        type: '',
+        createdAt: '',
+        favorite: false,
+        collection: 'Shared',
+        shareToken,
+        isPublic: true,
+        cloud: true,
+        owned: false,
+      }
+      setSelected(sharedImage)
+      setShareLoading(false)
     }
 
-    void loadCloudImages()
+    void loadSharedImage()
   }, [])
 
   useEffect(() => {
@@ -118,11 +195,28 @@ export default function Gallery() {
     const client = supabase
 
     const loadUserImages = async () => {
-      const { data } = await client
+      const { data, error: imagesError } = await client
         .from('images')
-        .select('*')
+        .select('id,name,storage_path,share_token,size_bytes,mime_type,favorite,collection,created_at,is_public,metadata_stripped')
         .eq('user_id', user.id)
         .order('created_at', { ascending: false })
+      if (imagesError) {
+        setToast(`Could not load your gallery: ${imagesError.message}`)
+        window.setTimeout(() => setToast(''), 3500)
+        return
+      }
+
+      const { data: collectionRows, error: collectionsError } = await client
+        .from('collections')
+        .select('name')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: true })
+      if (collectionsError) {
+        setToast(`Could not load your collections: ${collectionsError.message}`)
+        window.setTimeout(() => setToast(''), 3500)
+      } else {
+        setCloudCollections((collectionRows ?? []).map((row) => row.name))
+      }
 
       const userImages = await Promise.all((data ?? []).map(async (row) => {
         const { data: signed } = await client.storage
@@ -138,6 +232,11 @@ export default function Gallery() {
           createdAt: row.created_at,
           favorite: row.favorite,
           collection: row.collection,
+          shareToken: row.share_token,
+          isPublic: row.is_public,
+          cloud: true,
+          owned: true,
+          metadataStripped: row.metadata_stripped,
         } as GalleryImage
       }))
 
@@ -145,15 +244,19 @@ export default function Gallery() {
         const ids = new Set(userImages.map((image) => image.id))
         return [...userImages.filter((image) => image.url), ...current.filter((image) => !ids.has(image.id))]
       })
+      setSelected((current) => {
+        if (!current) return current
+        return userImages.find((image) => image.id === current.id) ?? current
+      })
     }
 
     void loadUserImages()
   }, [user])
 
   const collections = useMemo(() => {
-    const names = Array.from(new Set(images.map((image) => image.collection).filter(Boolean)))
+    const names = Array.from(new Set([...(user ? cloudCollections : localCollections), ...images.map((image) => image.collection).filter(Boolean)]))
     return ['All images', 'Favorites', ...names]
-  }, [images])
+  }, [images, localCollections, cloudCollections, user])
 
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase()
@@ -168,29 +271,48 @@ export default function Gallery() {
   }, [images, query, collection, showFavorites])
 
   async function addFiles(files: FileList | File[]) {
-    const accepted = Array.from(files).filter((file) => file.type.startsWith('image/'))
-    if (!accepted.length) return
+    const selectedFiles = Array.from(files).filter((file) => file.type.startsWith('image/'))
+    if (!selectedFiles.length) return
+    const rawLimit = supabase && user ? 15 : 6
+    if (selectedFiles.some((file) => file.size > rawLimit * 1024 * 1024)) {
+      setToast(`Choose files smaller than ${rawLimit} MB before metadata cleanup.`)
+      window.setTimeout(() => setToast(''), 3500)
+      return
+    }
+    if (selectedFiles.length > 12) {
+      setToast('Upload up to 12 images at a time.')
+      window.setTimeout(() => setToast(''), 3000)
+      return
+    }
+    const uploadCollection = !['All images', 'Favorites'].includes(collection) ? collection : 'Unsorted'
+    if (isCloudConfigured && !user) {
+      setToast('Sign in before uploading to your private gallery.')
+      window.setTimeout(() => setToast(''), 3000)
+      return
+    }
 
-    if (supabase && user) {
-      setUploading(true)
-      setUploadProgress(4)
-      try {
-        const additions: GalleryImage[] = []
+    setUploading(true)
+    setUploadProgress(2)
+    const uploadedPaths: string[] = []
+    const insertedIds: string[] = []
 
-        for (let index = 0; index < accepted.length; index += 1) {
-          const file = accepted[index]
-          if (file.size > 10 * 1024 * 1024) {
-            throw new Error('Please choose images smaller than 10 MB.')
-          }
+    try {
+      const preparedFiles = await Promise.all(selectedFiles.map(stripImageMetadata))
+      const additions: GalleryImage[] = []
+
+      if (supabase && user) {
+        for (let index = 0; index < preparedFiles.length; index += 1) {
+          const file = preparedFiles[index]
+          if (file.size > 10 * 1024 * 1024) throw new Error('Please choose images smaller than 10 MB.')
 
           const id = crypto.randomUUID()
           const extension = file.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg'
-          const storagePath = `${user.id}/${id}.${extension}`
-
+          const storagePath = `${crypto.randomUUID()}.${extension}`
           const { error: uploadError } = await supabase.storage
             .from('gallery-images')
             .upload(storagePath, file, { cacheControl: '3600', upsert: false })
           if (uploadError) throw uploadError
+          uploadedPaths.push(storagePath)
 
           const name = file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' ')
           const { error: insertError } = await supabase.from('images').insert({
@@ -198,65 +320,186 @@ export default function Gallery() {
             user_id: user.id,
             name,
             storage_path: storagePath,
-            collection: 'Unsorted',
+            collection: uploadCollection,
             favorite: false,
             size_bytes: file.size,
             mime_type: file.type,
             is_public: false,
+            share_token: null,
+            metadata_stripped: true,
           })
           if (insertError) throw insertError
+          insertedIds.push(id)
 
-          const { data: signed } = await supabase.storage
+          const { data: signed, error: signedError } = await supabase.storage
             .from('gallery-images')
             .createSignedUrl(storagePath, 60 * 60)
+          if (signedError) throw signedError
 
           additions.push({
             id,
             name,
-            url: signed?.signedUrl ?? '',
+            url: signed.signedUrl,
             size: file.size,
             type: file.type,
             createdAt: new Date().toISOString(),
             favorite: false,
-            collection: 'Unsorted',
+            collection: uploadCollection,
+            cloud: true,
+            owned: true,
+            metadataStripped: true,
           })
-          setUploadProgress(Math.round(((index + 1) / accepted.length) * 100))
+          setUploadProgress(Math.round(((index + 1) / preparedFiles.length) * 100))
         }
-
-        setImages((current) => [...additions.filter((image) => image.url), ...current])
-        setToast(`${additions.length} ${additions.length === 1 ? 'image' : 'images'} uploaded`)
-        window.setTimeout(() => setToast(''), 2600)
-        window.setTimeout(() => {
-          setUploading(false)
-          setUploadOpen(false)
-          setUploadProgress(0)
-        }, 420)
-      } catch (error) {
-        setUploading(false)
-        setUploadProgress(0)
-        setToast(error instanceof Error ? error.message : 'Unable to upload image')
-        window.setTimeout(() => setToast(''), 3000)
+      } else {
+        for (let index = 0; index < preparedFiles.length; index += 1) {
+          const file = preparedFiles[index]
+          if (file.size > 3 * 1024 * 1024) throw new Error('Local-only uploads must be smaller than 3 MB.')
+          const url = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader()
+            reader.onload = () => resolve(String(reader.result))
+            reader.onerror = () => reject(reader.error)
+            reader.readAsDataURL(file)
+          })
+          additions.push({
+            id: crypto.randomUUID(),
+            name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
+            url,
+            size: file.size,
+            type: file.type,
+            createdAt: new Date().toISOString(),
+            favorite: false,
+            collection: uploadCollection,
+            metadataStripped: true,
+          })
+          setUploadProgress(Math.round(((index + 1) / preparedFiles.length) * 100))
+        }
       }
-      return
+
+      setImages((current) => [...additions, ...current])
+      setToast(`${additions.length} ${additions.length === 1 ? 'image' : 'images'} uploaded`)
+      window.setTimeout(() => setToast(''), 2600)
+      window.setTimeout(() => {
+        setUploading(false)
+        setUploadOpen(false)
+        setUploadProgress(0)
+      }, 420)
+    } catch (error) {
+      if (supabase && uploadedPaths.length) {
+        await supabase.storage.from('gallery-images').remove(uploadedPaths)
+        if (insertedIds.length) await supabase.from('images').delete().in('id', insertedIds)
+      }
+      setUploading(false)
+      setUploadProgress(0)
+      setToast(error instanceof Error ? error.message : 'Unable to upload image')
+      window.setTimeout(() => setToast(''), 3500)
     }
   }
 
-  async function shareImage(image: GalleryImage) {
-    const url = `${window.location.origin}${window.location.pathname}?share=${image.id}`
+  async function createShareLink(image: GalleryImage): Promise<string | null> {
+    if (!supabase || !user || !image.cloud || !image.owned) {
+      setToast('Sign in and upload this image to create a shareable link.')
+      window.setTimeout(() => setToast(''), 3000)
+      return null
+    }
 
-    if (supabase && user) {
+    let updated = image
+    if (!image.metadataStripped) {
+      const { data: record, error: recordError } = await supabase
+        .from('images')
+        .select('storage_path,mime_type')
+        .eq('id', image.id)
+        .eq('user_id', user.id)
+        .single()
+      if (recordError || !record) {
+        setToast(recordError?.message ?? 'Could not load this image.')
+        window.setTimeout(() => setToast(''), 3000)
+        return null
+      }
+
+      const { data: original, error: downloadError } = await supabase.storage
+        .from('gallery-images')
+        .download(record.storage_path)
+      if (downloadError || !original) {
+        setToast(downloadError?.message ?? 'Could not load this image.')
+        window.setTimeout(() => setToast(''), 3000)
+        return null
+      }
+
+      try {
+        const source = new File([original], image.name, { type: record.mime_type ?? original.type })
+        const sanitized = await stripImageMetadata(source)
+        const extension = sanitized.type === 'image/png' ? 'png' : sanitized.type === 'image/webp' ? 'webp' : 'jpg'
+        const safePath = `${crypto.randomUUID()}.${extension}`
+        const { error: uploadError } = await supabase.storage
+          .from('gallery-images')
+          .upload(safePath, sanitized, { contentType: sanitized.type, cacheControl: '3600', upsert: false })
+        if (uploadError) throw uploadError
+
+        const nextToken = image.shareToken ?? crypto.randomUUID()
+        const { error: updateError } = await supabase
+          .from('images')
+          .update({
+            storage_path: safePath,
+            size_bytes: sanitized.size,
+            mime_type: sanitized.type,
+            metadata_stripped: true,
+            is_public: true,
+            share_token: nextToken,
+          })
+          .eq('id', image.id)
+          .eq('user_id', user.id)
+        if (updateError) {
+          await supabase.storage.from('gallery-images').remove([safePath])
+          throw updateError
+        }
+
+        await supabase.storage.from('gallery-images').remove([record.storage_path])
+        const { data: signed } = await supabase.storage.from('gallery-images').createSignedUrl(safePath, 60 * 60)
+        updated = {
+          ...image,
+          url: signed?.signedUrl ?? image.url,
+          size: sanitized.size,
+          type: sanitized.type,
+          isPublic: true,
+          shareToken: nextToken,
+          metadataStripped: true,
+        }
+        setImages((current) => current.map((item) => item.id === image.id ? updated : item))
+        setSelected((current) => current?.id === image.id ? updated : current)
+      } catch (error) {
+        setToast(error instanceof Error ? error.message : 'Could not remove private metadata from this image.')
+        window.setTimeout(() => setToast(''), 3500)
+        return null
+      }
+    }
+
+    let token = updated.shareToken
+    if (!updated.isPublic || !token) {
+      token = crypto.randomUUID()
       const { error } = await supabase
         .from('images')
-        .update({ is_public: true })
+        .update({ is_public: true, share_token: token })
         .eq('id', image.id)
         .eq('user_id', user.id)
 
       if (error) {
         setToast(error.message)
         window.setTimeout(() => setToast(''), 3000)
-        return
+        return null
       }
+
+      updated = { ...updated, isPublic: true, shareToken: token }
+      setImages((current) => current.map((item) => item.id === image.id ? updated : item))
+      setSelected((current) => current?.id === image.id ? updated : current)
     }
+
+    return `${window.location.origin}${window.location.pathname}?share=${token}`
+  }
+
+  async function shareImage(image: GalleryImage) {
+    const url = await createShareLink(image)
+    if (!url) return
 
     try {
       if (navigator.share) await navigator.share({ title: image.name, url })
@@ -270,19 +513,76 @@ export default function Gallery() {
     }
   }
 
+  async function revokeShare(image: GalleryImage) {
+    if (!supabase || !user || !image.owned) return
+    const { error } = await supabase
+      .from('images')
+      .update({ is_public: false, share_token: null })
+      .eq('id', image.id)
+      .eq('user_id', user.id)
+
+    if (error) {
+      setToast(error.message)
+      window.setTimeout(() => setToast(''), 3000)
+      return
+    }
+
+    const updated = { ...image, isPublic: false, shareToken: null }
+    setImages((current) => current.map((item) => item.id === image.id ? updated : item))
+    setSelected(updated)
+    setToast('Share link revoked. Previously opened image URLs may remain valid for up to one minute.')
+    window.setTimeout(() => setToast(''), 4500)
+  }
+
+  async function copyShareLink(image: GalleryImage) {
+    const url = await createShareLink(image)
+    if (!url) return
+    try {
+      await navigator.clipboard.writeText(url)
+      setToast('Share link copied')
+      window.setTimeout(() => setToast(''), 2600)
+    } catch {
+      setToast('Clipboard access is unavailable in this browser.')
+      window.setTimeout(() => setToast(''), 3000)
+    }
+  }
+
   async function deleteImage(id: string) {
+    const image = images.find((item) => item.id === id)
+    if (!image || !window.confirm(`Delete “${image.name}” from your gallery? This cannot be undone.`)) return
+    if (image.owned && !user) {
+      setToast('Sign in to delete this image from cloud storage.')
+      window.setTimeout(() => setToast(''), 3000)
+      return
+    }
+
     if (supabase && user) {
-      const { data } = await supabase
+      const { data, error: lookupError } = await supabase
         .from('images')
         .select('storage_path')
         .eq('id', id)
         .eq('user_id', user.id)
         .maybeSingle()
+      if (lookupError) {
+        setToast(lookupError.message)
+        window.setTimeout(() => setToast(''), 3000)
+        return
+      }
 
       if (data?.storage_path) {
-        await supabase.storage.from('gallery-images').remove([data.storage_path])
+        const { error } = await supabase.storage.from('gallery-images').remove([data.storage_path])
+        if (error) {
+          setToast(error.message)
+          window.setTimeout(() => setToast(''), 3000)
+          return
+        }
       }
-      await supabase.from('images').delete().eq('id', id).eq('user_id', user.id)
+      const { error } = await supabase.from('images').delete().eq('id', id).eq('user_id', user.id)
+      if (error) {
+        setToast(error.message)
+        window.setTimeout(() => setToast(''), 3000)
+        return
+      }
     }
 
     setImages((current) => current.filter((image) => image.id !== id))
@@ -291,16 +591,83 @@ export default function Gallery() {
     window.setTimeout(() => setToast(''), 2400)
   }
 
-  function toggleFavorite(id: string) {
+  async function toggleFavorite(id: string) {
     const target = images.find((image) => image.id === id)
     if (!target) return
     const nextFavorite = !target.favorite
 
+    if (supabase && user && target.owned) {
+      const { error } = await supabase.from('images').update({ favorite: nextFavorite }).eq('id', id).eq('user_id', user.id)
+      if (error) {
+        setToast(error.message)
+        window.setTimeout(() => setToast(''), 3000)
+        return
+      }
+    }
+
     setImages((current) => current.map((image) => image.id === id ? { ...image, favorite: nextFavorite } : image))
+    setSelected((current) => current?.id === id ? { ...current, favorite: nextFavorite } : current)
+  }
+
+  async function moveImageToCollection(image: GalleryImage, nextCollection: string) {
+    if (image.collection === nextCollection) return
+    if (supabase && user && image.owned) {
+      if (!cloudCollections.includes(nextCollection)) {
+        const { error: collectionError } = await supabase.from('collections').upsert(
+          { user_id: user.id, name: nextCollection },
+          { onConflict: 'user_id,name', ignoreDuplicates: true },
+        )
+        if (collectionError) {
+          setToast(collectionError.message)
+          window.setTimeout(() => setToast(''), 3000)
+          return
+        }
+        setCloudCollections((current) => [...current, nextCollection])
+      }
+      const { error } = await supabase.from('images').update({ collection: nextCollection }).eq('id', image.id).eq('user_id', user.id)
+      if (error) {
+        setToast(error.message)
+        window.setTimeout(() => setToast(''), 3000)
+        return
+      }
+    }
+
+    setImages((current) => current.map((item) => item.id === image.id ? { ...item, collection: nextCollection } : item))
+    setSelected((current) => current?.id === image.id ? { ...current, collection: nextCollection } : current)
+    if (!user || !supabase) {
+      setLocalCollections((current) => current.includes(nextCollection) ? current : [...current, nextCollection])
+    }
+  }
+
+  async function createCollection(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const name = collectionName.trim()
+    if (!name || ['All images', 'Favorites'].includes(name)) return
+    const activeCollections = user && supabase ? cloudCollections : localCollections
+    const duplicate = activeCollections.some((item) => item.toLowerCase() === name.toLowerCase())
+    if (duplicate) {
+      setToast('A collection with that name already exists.')
+      window.setTimeout(() => setToast(''), 2600)
+      return
+    }
 
     if (supabase && user) {
-      void supabase.from('images').update({ favorite: nextFavorite }).eq('id', id).eq('user_id', user.id)
+      const { error } = await supabase.from('collections').insert({ user_id: user.id, name })
+      if (error) {
+        setToast(error.message)
+        window.setTimeout(() => setToast(''), 3000)
+        return
+      }
+      setCloudCollections((current) => [...current, name])
+    } else {
+      setLocalCollections((current) => [...current, name])
     }
+    setCollection(name)
+    setShowFavorites(false)
+    setCollectionName('')
+    setCollectionOpen(false)
+    setToast(`Collection “${name}” created`)
+    window.setTimeout(() => setToast(''), 2400)
   }
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
@@ -308,23 +675,46 @@ export default function Gallery() {
     if (!supabase) return
 
     setAuthBusy(true)
-    const result = authMode === 'signup'
-      ? await supabase.auth.signUp({ email: authEmail, password: authPassword })
-      : await supabase.auth.signInWithPassword({ email: authEmail, password: authPassword })
+    try {
+      const result = authMode === 'signup'
+        ? await supabase.auth.signUp({ email: authEmail, password: authPassword })
+        : await supabase.auth.signInWithPassword({ email: authEmail, password: authPassword })
 
-    if (result.error) {
-      setToast(result.error.message)
-    } else {
+      if (result.error) throw result.error
       setToast(authMode === 'signup' ? 'Account created — check your email to confirm' : 'Signed in')
       setAuthOpen(false)
+      setAuthPassword('')
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Authentication failed.')
+      window.setTimeout(() => setToast(''), 3500)
+    } finally {
+      setAuthBusy(false)
     }
-    setAuthBusy(false)
   }
 
   async function signOut() {
     if (!supabase) return
-    await supabase.auth.signOut()
-    setToast('Signed out')
+    setSigningOut(true)
+    try {
+      const { error } = await supabase.auth.signOut({ scope: 'local' })
+      if (error) throw error
+      setSignoutConfirmOpen(false)
+      setAccountMenuOpen(false)
+      setAuthPassword('')
+      setToast('Signed out here. Your cloud images remain in your account.')
+      window.setTimeout(() => setToast(''), 3500)
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Could not sign out.')
+      window.setTimeout(() => setToast(''), 3500)
+    } finally {
+      setSigningOut(false)
+    }
+  }
+
+  function showGalleryFromShareError() {
+    window.history.replaceState({}, '', window.location.pathname)
+    setShareFailed(false)
+    setSelected(null)
   }
 
   function openUpload() {
@@ -359,10 +749,9 @@ export default function Gallery() {
           ))}
         </nav>
 
-        <button className="new-collection" onClick={() => {
-          const name = window.prompt('Collection name')?.trim()
-          if (name) setCollection(name)
-        }}>+ New collection</button>
+        <button className="new-collection" onClick={() => setCollectionOpen(true)}>
+          <FolderPlus size={16} /><span>New collection</span>
+        </button>
 
         <div className="sidebar-footer">
           <button className="storage-card">
@@ -372,7 +761,6 @@ export default function Gallery() {
           <div className="profile">
             <span className="avatar">{user?.email?.slice(0, 2).toUpperCase() ?? 'YOU'}</span>
             <span><strong>{user?.email ?? 'Personal gallery'}</strong><small>{user ? 'Synced workspace' : isCloudConfigured ? 'Cloud ready' : 'Local workspace'}</small></span>
-            {user && <button className="profile-signout" aria-label="Sign out" onClick={() => void signOut()}><X size={14} /></button>}
           </div>
         </div>
       </aside>
@@ -386,21 +774,50 @@ export default function Gallery() {
           <div className="top-actions">
             <label className="search-box">
               <Search size={17} />
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search images" />
+              <input aria-label="Search images" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search images" />
               {query && <button aria-label="Clear search" onClick={() => setQuery('')}><X size={15} /></button>}
             </label>
             {isCloudConfigured && (
-              <button
-                className="icon-button account-button"
-                aria-label={user ? 'Sign out' : 'Sign in'}
-                onClick={() => user ? void signOut() : setAuthOpen(true)}
-              ><UserRound size={18} /></button>
+              <div className="account-menu-anchor" ref={accountMenuRef}>
+                <button
+                  className={`icon-button account-button ${accountMenuOpen ? 'active' : ''}`}
+                  aria-label={user ? 'Open account menu' : 'Sign in'}
+                  aria-haspopup={user ? 'menu' : undefined}
+                  aria-expanded={user ? accountMenuOpen : undefined}
+                  onClick={() => user ? setAccountMenuOpen((open) => !open) : setAuthOpen(true)}
+                >{user ? <span className="account-avatar">{user.email?.slice(0, 2).toUpperCase() ?? 'ME'}</span> : <UserRound size={18} />}</button>
+                {user && accountMenuOpen && (
+                  <div className="account-menu" role="menu" aria-label="Account menu">
+                    <div className="account-menu-user">
+                      <span className="account-avatar">{user.email?.slice(0, 2).toUpperCase() ?? 'ME'}</span>
+                      <span><strong>{user.email}</strong><small>Private, synced library</small></span>
+                    </div>
+                    <div className="account-menu-divider" />
+                    <p className="account-menu-note">Signing out removes this browser’s cloud session. Your account and uploaded images stay in Supabase.</p>
+                    <button className="account-signout" role="menuitem" onClick={() => { setAccountMenuOpen(false); setSignoutConfirmOpen(true) }}>
+                      <LogOut size={16} /> Sign out
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
             <button className="upload-button" onClick={openUpload}><Upload size={17} /> Upload</button>
           </div>
         </header>
 
-        {initialLoading ? (
+        {shareLoading ? (
+          <section className="empty-state share-state" role="status">
+            <LoaderCircle className="spin" size={28} />
+            <p>Opening shared image…</p>
+          </section>
+        ) : shareFailed ? (
+          <section className="empty-state share-state">
+            <div className="empty-icon"><Link2 size={26} /></div>
+            <h2>This share is unavailable</h2>
+            <p>The link may have expired or been revoked by its owner.</p>
+            <button className="upload-button" onClick={showGalleryFromShareError}>Back to gallery</button>
+          </section>
+        ) : initialLoading ? (
           <section className="gallery-grid skeleton-grid" aria-label="Loading gallery">
             {[0, 1, 2, 3, 4, 5, 6, 7].map((item) => (
               <div className="gallery-skeleton image-enter" style={{ animationDelay: `${item * 55}ms` }} key={item}>
@@ -435,7 +852,17 @@ export default function Gallery() {
           <section className="upload-modal" onMouseDown={(event) => event.stopPropagation()}>
             <header><div><h2>Upload images</h2><p>Add files to your local library</p></div><button onClick={() => setUploadOpen(false)}><X size={18} /></button></header>
             <div
+              role="button"
+              tabIndex={uploading ? -1 : 0}
+              aria-label="Choose images to upload or drop files here"
+              aria-busy={uploading}
               className={`dropzone ${dragging ? 'dragging' : ''} ${uploading ? 'uploading' : ''}`}
+              onKeyDown={(event) => {
+                if (!uploading && (event.key === 'Enter' || event.key === ' ')) {
+                  event.preventDefault()
+                  fileInput.current?.click()
+                }
+              }}
               onDragOver={(event) => { event.preventDefault(); setDragging(true) }}
               onDragLeave={() => setDragging(false)}
               onDrop={(event) => { event.preventDefault(); setDragging(false); void addFiles(event.dataTransfer.files) }}
@@ -454,10 +881,27 @@ export default function Gallery() {
                   <div className="dropzone-icon"><ImagePlus size={28} /></div>
                   <strong>Drop images here</strong>
                   <span>or click to browse</span>
+                  <span className="upload-hint">JPEG, PNG, or WebP · embedded location and camera data removed</span>
+                  <span className="upload-hint">{user ? 'Up to 10 MB per image' : 'Up to 3 MB per image · stored in this browser'}</span>
                 </>
               )}
             </div>
-            <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(event) => event.target.files && void addFiles(event.target.files)} />
+            <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(event) => event.target.files && void addFiles(event.target.files)} />
+          </section>
+        </div>
+      )}
+
+      {collectionOpen && (
+        <div className="modal-backdrop" onMouseDown={() => setCollectionOpen(false)}>
+          <section className="auth-modal collection-modal" onMouseDown={(event) => event.stopPropagation()}>
+            <header>
+              <div><h2>New collection</h2><p>Organize future uploads into a named group.</p></div>
+              <button aria-label="Close" onClick={() => setCollectionOpen(false)}><X size={18} /></button>
+            </header>
+            <form onSubmit={createCollection}>
+              <label>Collection name<input value={collectionName} onChange={(event) => setCollectionName(event.target.value)} maxLength={40} required autoFocus /></label>
+              <button className="auth-submit" type="submit">Create collection</button>
+            </form>
           </section>
         </div>
       )}
@@ -466,14 +910,22 @@ export default function Gallery() {
         <div className="lightbox-backdrop" onMouseDown={() => setSelected(null)}>
           <section className="lightbox" onMouseDown={(event) => event.stopPropagation()}>
             <button className="lightbox-close" onClick={() => setSelected(null)}><X size={20} /></button>
-            <PreviewImage image={selected} />
+            <PreviewImage key={selected.id} image={selected} />
             <div className="lightbox-details">
-              <div><h2>{selected.name}</h2><p>{selected.type} · {Math.round(selected.size / 1024)} KB</p></div>
+              <div><h2>{selected.name}</h2>{selected.type && <p>{selected.type} · {Math.round(selected.size / 1024)} KB</p>}</div>
+              {(selected.owned || !selected.cloud) && (
+                <label className="collection-picker" aria-label="Move to collection">
+                  <select value={selected.collection} onChange={(event) => void moveImageToCollection(selected, event.target.value)}>
+                    {[...new Set(['Unsorted', ...(user ? cloudCollections : localCollections), ...images.map((image) => image.collection)])].map((name) => <option key={name} value={name}>{name}</option>)}
+                  </select>
+                </label>
+              )}
               <div className="detail-actions">
-                <button onClick={() => toggleFavorite(selected.id)} className={selected.favorite ? 'active' : ''}><Heart size={17} fill={selected.favorite ? 'currentColor' : 'none'} /> Favorite</button>
-                <button onClick={() => void shareImage(selected)}><Share2 size={17} /> Share</button>
-                <button onClick={() => void navigator.clipboard?.writeText(`${window.location.origin}${window.location.pathname}?share=${selected.id}`)}><Link2 size={17} /> Copy link</button>
-                <button className="delete" onClick={() => void deleteImage(selected.id)}><Trash2 size={17} /></button>
+                {(selected.owned || !selected.cloud) && <button onClick={() => void toggleFavorite(selected.id)} className={selected.favorite ? 'active' : ''}><Heart size={17} fill={selected.favorite ? 'currentColor' : 'none'} /> Favorite</button>}
+                {selected.owned && <button onClick={() => void shareImage(selected)} title="Share image"><Share2 size={17} /> Share</button>}
+                {selected.owned && <button onClick={() => void copyShareLink(selected)} title="Copy share link"><Link2 size={17} /> Copy link</button>}
+                {selected.owned && selected.isPublic && <button className="revoke-share" onClick={() => void revokeShare(selected)} title="Revoke share link"><X size={17} /> Revoke</button>}
+                {(selected.owned || !selected.cloud) && <button className="delete" aria-label="Delete image" onClick={() => void deleteImage(selected.id)} title="Delete image"><Trash2 size={17} /></button>}
               </div>
             </div>
           </section>
@@ -484,6 +936,23 @@ export default function Gallery() {
         <div className="toast" role="status">
           <CheckCircle2 size={17} />
           <span>{toast}</span>
+        </div>
+      )}
+
+      {signoutConfirmOpen && (
+        <div className="modal-backdrop" onMouseDown={() => { if (!signingOut) setSignoutConfirmOpen(false) }}>
+          <section className="signout-modal" role="alertdialog" aria-modal="true" aria-labelledby="signout-title" aria-describedby="signout-description" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="signout-icon"><LogOut size={20} /></div>
+            <h2 id="signout-title">Sign out of Luma?</h2>
+            <p id="signout-description">This signs out only on this device. Your account, cloud images, collections, and active share settings stay saved.</p>
+            <div className="signout-actions">
+              <button className="signout-cancel" disabled={signingOut} onClick={() => setSignoutConfirmOpen(false)}>Stay signed in</button>
+              <button className="signout-confirm" disabled={signingOut} onClick={() => void signOut()}>
+                {signingOut ? <LoaderCircle className="spin" size={17} /> : <LogOut size={17} />}
+                Sign out
+              </button>
+            </div>
+          </section>
         </div>
       )}
 
@@ -521,21 +990,35 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
   onFavorite: (id: string) => void
 }) {
   const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   return (
     <article
+      role="group"
+      tabIndex={0}
+      aria-label={`${image.name}. Press Enter or Space to preview.`}
       className={`gallery-card image-enter ${loaded ? 'is-loaded' : 'is-loading'}`}
       style={{ animationDelay: `${Math.min(index * 55, 330)}ms` }}
       onClick={() => onOpen(image)}
+      onKeyDown={(event) => {
+        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
+          event.preventDefault()
+          onOpen(image)
+        }
+      }}
     >
       {!loaded && <div className="image-skeleton" aria-label="Loading image"><div className="skeleton-shimmer" /></div>}
-      <img
-        src={image.url}
-        alt={image.name}
-        onLoad={() => setLoaded(true)}
-        onError={() => setLoaded(true)}
-        className={loaded ? 'loaded' : ''}
-      />
+      {failed ? (
+        <div className="image-load-error"><ImageOff size={20} /><span>Image unavailable</span></div>
+      ) : (
+        <img
+          src={image.url}
+          alt={image.name}
+          onLoad={() => setLoaded(true)}
+          onError={() => { setFailed(true); setLoaded(true) }}
+          className={loaded ? 'loaded' : ''}
+        />
+      )}
       <div className="card-overlay">
         <span>{image.name}</span>
         <button
@@ -550,17 +1033,22 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
 
 function PreviewImage({ image }: { image: GalleryImage }) {
   const [loaded, setLoaded] = useState(false)
+  const [failed, setFailed] = useState(false)
 
   return (
     <div className="preview-frame">
       {!loaded && <div className="preview-skeleton"><LoaderCircle className="spin" size={30} /></div>}
-      <img
-        src={image.url}
-        alt={image.name}
-        onLoad={() => setLoaded(true)}
-        onError={() => setLoaded(true)}
-        className={loaded ? 'loaded' : ''}
-      />
+      {failed ? (
+        <div className="preview-error"><ImageOff size={28} /><strong>Image unavailable</strong><span>Close this preview and refresh the gallery to try again.</span></div>
+      ) : (
+        <img
+          src={image.url}
+          alt={image.name}
+          onLoad={() => setLoaded(true)}
+          onError={() => { setFailed(true); setLoaded(true) }}
+          className={loaded ? 'loaded' : ''}
+        />
+      )}
     </div>
   )
 }
