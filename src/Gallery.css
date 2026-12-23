@@ -12,7 +12,6 @@
 
 body {
     margin: 0;
-    min-width: 320px
 }
 
 button,
@@ -708,7 +707,7 @@ button {
         display: none
     }
 
-    .upload-button {
+    .top-actions>.upload-button {
         font-size: 0;
         width: 38px;
         padding: 0;
@@ -1006,4 +1005,451 @@ button {
         animation-iteration-count: 1 !important;
         transition-duration: .01ms !important
     }
+}
+
+/* Responsive shell and touch layouts */
+#root {
+    width: 100%;
+    max-width: none;
+    min-height: 100svh;
+    margin: 0;
+    text-align: left;
+    border: 0;
+    display: block
+}
+
+html,
+body,
+#root {
+    min-height: 100%;
+    width: 100%
+}
+
+body {
+    overflow-x: hidden
+}
+
+.app-shell {
+    width: 100%;
+    min-height: 100svh
+}
+
+.main-content {
+    min-width: 0
+}
+
+.gallery-grid {
+    column-width: clamp(150px, 22vw, 260px)
+}
+
+.gallery-card {
+    break-inside: avoid
+}
+
+.lightbox-details>div:first-child {
+    min-width: 0;
+    max-width: 38%;
+    overflow: hidden
+}
+
+.lightbox-details h2,
+.lightbox-details p {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap
+}
+
+.upload-modal,
+.auth-modal {
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto
+}
+
+.dropzone {
+    min-height: 180px
+}
+
+@media(max-width:900px) {
+    .sidebar {
+        z-index: 10
+    }
+
+    .gallery-grid {
+        column-width: clamp(170px, 28vw, 250px)
+    }
+
+    .topbar {
+        gap: 16px
+    }
+
+    .search-box {
+        width: min(220px, 32vw)
+    }
+
+    .lightbox-details>div:first-child {
+        max-width: 32%
+    }
+}
+
+@media(max-width:620px) {
+    .app-shell {
+        display: block;
+        min-height: 100svh;
+        padding-bottom: calc(70px + env(safe-area-inset-bottom))
+    }
+
+    .sidebar {
+        position: fixed;
+        inset: auto 0 0;
+        width: 100%;
+        height: calc(62px + env(safe-area-inset-bottom));
+        padding: 0 8px env(safe-area-inset-bottom);
+        border-right: 0;
+        border-top: 1px solid #e8ebf2;
+        box-shadow: 0 -6px 20px rgba(32, 37, 53, .06);
+        display: block;
+        background: #fff
+    }
+
+    .brand,
+    .sidebar-footer,
+    .new-collection {
+        display: none
+    }
+
+    .nav-list {
+        height: 62px;
+        margin: 0;
+        display: flex;
+        flex-direction: row;
+        align-items: stretch;
+        gap: 4px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scrollbar-width: none
+    }
+
+    .nav-list::-webkit-scrollbar {
+        display: none
+    }
+
+    .nav-item {
+        height: 46px;
+        min-width: 74px;
+        max-width: 118px;
+        flex: 0 0 auto;
+        margin: auto 0;
+        padding: 0 9px;
+        grid-template-columns: 18px minmax(0, 1fr);
+        justify-items: start;
+        gap: 6px;
+        border-radius: 8px;
+        font-size: 11px
+    }
+
+    .nav-item>span:not(.nav-dot) {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap
+    }
+
+    .nav-item>span.nav-count {
+        display: none
+    }
+
+    .nav-count {
+        display: none
+    }
+
+    .nav-dot {
+        margin-left: 5px
+    }
+
+    .main-content {
+        padding: 16px 12px 28px
+    }
+
+    .topbar {
+        height: auto;
+        min-height: unset;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 13px;
+        margin-bottom: 16px
+    }
+
+    .topbar>div:first-child {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px
+    }
+
+    .topbar h1 {
+        font-size: 20px;
+        margin: 0;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap
+    }
+
+    .topbar p {
+        flex: 0 0 auto
+    }
+
+    .top-actions {
+        width: 100%;
+        display: flex;
+        gap: 7px
+    }
+
+    .search-box {
+        width: auto;
+        min-width: 0;
+        flex: 1;
+        height: 40px;
+        padding: 0 10px
+    }
+
+    .search-box input {
+        display: block;
+        font-size: 14px
+    }
+
+    .account-button,
+    .icon-button {
+        display: grid;
+        flex: 0 0 40px;
+        width: 40px;
+        height: 40px
+    }
+
+    .top-actions>.upload-button {
+        font-size: 13px;
+        width: auto;
+        flex: 0 0 auto;
+        height: 40px;
+        padding: 0 12px
+    }
+
+    .gallery-grid {
+        column-width: calc((100vw - 32px)/2);
+        column-gap: 8px
+    }
+
+    .gallery-card {
+        margin-bottom: 8px;
+        border-radius: 7px
+    }
+
+    .gallery-skeleton {
+        margin-bottom: 8px
+    }
+
+    .card-overlay {
+        opacity: 1;
+        padding: 20px 7px 6px;
+        height: 44px
+    }
+
+    .card-overlay>span {
+        font-size: 11px
+    }
+
+    .favorite {
+        width: 28px;
+        height: 28px
+    }
+
+    .empty-state {
+        min-height: calc(100svh - 190px);
+        padding: 20px 12px
+    }
+
+    .empty-state h2 {
+        font-size: 18px
+    }
+
+    .empty-state p {
+        max-width: 260px;
+        line-height: 1.5
+    }
+
+    .modal-backdrop {
+        padding: 12px;
+        align-items: center
+    }
+
+    .upload-modal,
+    .auth-modal {
+        width: 100%;
+        padding: 16px;
+        border-radius: 12px
+    }
+
+    .dropzone {
+        height: auto;
+        min-height: 190px
+    }
+
+    .lightbox-backdrop {
+        padding: 0;
+        align-items: stretch
+    }
+
+    .lightbox {
+        width: 100%;
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+        padding: 12px 10px calc(10px + env(safe-area-inset-bottom));
+        display: flex;
+        flex-direction: column
+    }
+
+    .preview-frame {
+        height: auto;
+        min-height: 0;
+        flex: 1
+    }
+
+    .lightbox-details {
+        height: auto;
+        min-height: 72px;
+        flex: 0 0 auto;
+        gap: 8px;
+        padding: 12px 2px 2px;
+        align-items: center
+    }
+
+    .lightbox-details>div:first-child {
+        max-width: 42%;
+        min-width: 0
+    }
+
+    .lightbox-details h2 {
+        font-size: 13px
+    }
+
+    .lightbox-details p {
+        font-size: 10px
+    }
+
+    .detail-actions {
+        gap: 5px;
+        flex: 0 0 auto
+    }
+
+    .detail-actions button,
+    .detail-actions button:not(.delete) {
+        width: 38px;
+        height: 38px;
+        padding: 0;
+        justify-content: center;
+        flex: 0 0 38px
+    }
+
+    .detail-actions button:not(.delete) {
+        font-size: 0
+    }
+
+    .detail-actions button svg {
+        flex: 0 0 auto
+    }
+
+    .toast {
+        bottom: calc(78px + env(safe-area-inset-bottom));
+        max-width: calc(100vw - 24px);
+        height: auto;
+        min-height: 42px;
+        text-align: left
+    }
+}
+
+@media(max-width:360px) {
+    .main-content {
+        padding-inline: 9px
+    }
+
+    .gallery-grid {
+        column-width: calc((100vw - 26px)/2);
+        column-gap: 7px
+    }
+
+    .nav-item {
+        min-width: 68px;
+        padding-inline: 7px;
+        font-size: 10px
+    }
+
+    .top-actions {
+        gap: 5px
+    }
+
+    .account-button,
+    .icon-button {
+        flex-basis: 36px;
+        width: 36px;
+        height: 38px
+    }
+
+    .top-actions>.upload-button {
+        height: 38px;
+        padding-inline: 9px
+    }
+
+    .lightbox-details>div:first-child {
+        max-width: 36%
+    }
+
+    .detail-actions button,
+    .detail-actions button:not(.delete) {
+        width: 34px;
+        height: 36px;
+        flex-basis: 34px
+    }
+}
+
+@media(max-height:500px) and (orientation:landscape) {
+    .lightbox {
+        height: 100dvh;
+        max-height: 100dvh
+    }
+
+    .upload-modal,
+    .auth-modal {
+        max-height: calc(100dvh - 16px)
+    }
+}
+
+.upload-button,
+.icon-button,
+.favorite,
+.detail-actions button,
+.profile-signout,
+.upload-modal header button,
+.auth-modal header button,
+.lightbox-close,
+.search-box button {
+    align-items: center;
+    justify-content: center
+}
+
+.upload-button svg,
+.icon-button svg,
+.favorite svg,
+.detail-actions button svg,
+.profile-signout svg,
+.upload-modal header button svg,
+.auth-modal header button svg,
+.lightbox-close svg,
+.search-box svg,
+.search-box button svg,
+.toast svg {
+    display: block;
+    flex: 0 0 auto;
+    align-self: center
 }
