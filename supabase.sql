@@ -1,3 +1,5 @@
+begin;
+
 create table if not exists public.images (
   id uuid primary key default gen_random_uuid(),
   user_id uuid references auth.users(id) on delete cascade not null,
@@ -31,7 +33,15 @@ drop policy if exists "Users manage own images" on public.images;
 create policy "Users manage own images"
 on public.images for all to authenticated
 using ((select auth.uid()) = user_id)
-with check ((select auth.uid()) = user_id);
+with check (
+  (select auth.uid()) = user_id
+  and exists (
+    select 1 from storage.objects o
+    where o.bucket_id = 'gallery-images'
+      and o.name = images.storage_path
+      and o.owner_id = (select auth.uid())::text
+  )
+);
 
 revoke all on table public.images from anon, public;
 grant select, insert, update, delete on table public.images to authenticated;
@@ -78,43 +88,25 @@ with check (
 
 create policy "Users read own gallery images"
 on storage.objects for select to authenticated
-using (
-  bucket_id = 'gallery-images'
-  and (
-    owner_id = (select auth.uid())::text
-    or exists (
-      select 1 from public.images
-      where public.images.storage_path = storage.objects.name
-        and public.images.user_id = (select auth.uid())
-    )
-  )
-);
+using (bucket_id = 'gallery-images' and owner_id = (select auth.uid())::text);
 
 create policy "Users update own gallery images"
 on storage.objects for update to authenticated
-using (
-  bucket_id = 'gallery-images'
-  and (
-    owner_id = (select auth.uid())::text
-    or exists (
-      select 1 from public.images
-      where public.images.storage_path = storage.objects.name
-        and public.images.user_id = (select auth.uid())
-    )
-  )
-)
+using (bucket_id = 'gallery-images' and owner_id = (select auth.uid())::text)
 with check (bucket_id = 'gallery-images' and owner_id = (select auth.uid())::text);
 
 create policy "Users delete own gallery images"
 on storage.objects for delete to authenticated
-using (
-  bucket_id = 'gallery-images'
-  and (
-    owner_id = (select auth.uid())::text
-    or exists (
-      select 1 from public.images
-      where public.images.storage_path = storage.objects.name
-        and public.images.user_id = (select auth.uid())
-    )
-  )
-);
+using (bucket_id = 'gallery-images' and owner_id = (select auth.uid())::text);
+
+update public.images i
+set is_public = false, share_token = null
+where (i.is_public or i.share_token is not null)
+  and not exists (
+    select 1 from storage.objects o
+    where o.bucket_id = 'gallery-images'
+      and o.name = i.storage_path
+      and o.owner_id = i.user_id::text
+  );
+
+commit;

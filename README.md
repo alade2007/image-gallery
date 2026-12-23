@@ -19,7 +19,7 @@ npm run build
 
 1. Copy `.env.example` to `.env.local`.
 2. Add your Supabase project URL and anon key.
-3. Run `supabase.sql` in the Supabase SQL editor. This keeps the bucket private, removes anonymous table access, adds per-user collections and share tokens, and revokes older public links. Owners can create fresh links from the updated app. Re-running the SQL does not revoke links created with tokens.
+3. Run `supabase.sql` in the Supabase SQL editor. This keeps the bucket private, removes anonymous table access, adds per-user collections and share tokens, revokes older public links, and turns off shares that point at files their user does not own. Owners can create fresh links from the updated app. Re-running the SQL does not revoke valid token-based links.
 4. Install the Supabase CLI and link this folder to your project with `supabase link`.
 5. Deploy the token lookup function:
 
@@ -29,6 +29,6 @@ npm run build
 
 6. In Netlify, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under **Site configuration → Environment variables**, then trigger a new deploy.
 
-For local development, put those same two values in `.env.local` and restart Vite. `.env.example` contains placeholders only. The deployed Supabase Edge Function receives its server-side `SUPABASE_SERVICE_ROLE_KEY` from Supabase's function runtime; do not copy it into `.env.local`, Netlify, any `VITE_` variable, or frontend code. The function uses it only to issue a short-lived URL for a valid share token. Share tokens are revocable; URLs already issued may work for up to 60 seconds after revocation.
+For local development, put those same two values in `.env.local` and restart Vite. `.env.example` contains placeholders only. The deployed Supabase Edge Function receives its server-side `SUPABASE_SERVICE_ROLE_KEY` from Supabase's function runtime; do not copy it into `.env.local`, Netlify, any `VITE_` variable, or frontend code. The function uses it only to issue a short-lived URL for a valid share token. Share tokens are revocable; URLs already issued may work for up to one hour after revocation.
 
-Local-only uploads remain browser-local and cannot be shared across devices. Cloud uploads require signing in. Signing out clears this device's session and cached cloud images from the UI; it does not delete the account, images, collections, or shares stored in Supabase.
+Local-only uploads remain browser-local in IndexedDB and cannot be shared across devices. Existing localStorage image data is migrated to IndexedDB on first launch. Cloud uploads require signing in. Signing out clears this device's session and cached cloud images from the UI; it does not delete the account, images, collections, or shares stored in Supabase.

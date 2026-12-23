@@ -40,7 +40,7 @@ Deno.serve(async (request) => {
 
     const { data: signed, error: signedError } = await serviceClient.storage
       .from('gallery-images')
-      .createSignedUrl(image.storage_path, 60)
+      .createSignedUrl(image.storage_path, 60 * 60)
     if (signedError || !signed?.signedUrl) {
       return Response.json({ error: 'Image unavailable' }, { status: 404, headers: corsHeaders })
     }

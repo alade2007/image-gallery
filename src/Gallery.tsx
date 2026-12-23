@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { CheckCircle2, ChevronDown, Download, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight } from 'lucide-react'
 import './Gallery.css'
 import { supabase, isCloudConfigured } from './lib/supabase'
+import { loadLocalImages, saveLocalImages } from './lib/localImages'
 
 type GalleryImage = {
   id: string
@@ -22,17 +23,9 @@ type GalleryImage = {
   storagePath?: string
 }
 
-const STORAGE_KEY = 'luma.gallery.images'
+const URL_LIFETIME_SECONDS = 60 * 60
+const URL_REFRESH_MS = 50 * 60 * 1000
 const LOCAL_COLLECTIONS_KEY = 'luma.gallery.local-collections'
-
-function readStoredImages(): GalleryImage[] {
-  try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]') as GalleryImage[]
-    return stored.filter((image) => !image.cloud)
-  } catch {
-    return []
-  }
-}
 
 function readLocalCollections(): string[] {
   try {
@@ -72,17 +65,15 @@ async function stripImageMetadata(file: File): Promise<File> {
 }
 
 export default function Gallery() {
-  const [images, setImages] = useState<GalleryImage[]>(readStoredImages)
+  const [images, setImages] = useState<GalleryImage[]>([])
+  const [localReady, setLocalReady] = useState(false)
+  const [localFailed, setLocalFailed] = useState(false)
+  const [urlRefresh, setUrlRefresh] = useState(0)
   const [localCollections, setLocalCollections] = useState<string[]>(readLocalCollections)
   const [cloudCollections, setCloudCollections] = useState<string[]>([])
   const [query, setQuery] = useState('')
   const [collection, setCollection] = useState('All images')
-  const [showFavorites, setShowFavorites] = useState(false)
-  const [selected, setSelected] = useState<GalleryImage | null>(() => {
-    const shareId = new URLSearchParams(window.location.search).get('share')
-    if (!shareId) return null
-    return readStoredImages().find((image) => image.shareToken === shareId) ?? null
-  })
+  const [selected, setSelected] = useState<GalleryImage | null>(null)
   const [shareLoading, setShareLoading] = useState(() => new URLSearchParams(window.location.search).has('share') && !!supabase)
   const [shareFailed, setShareFailed] = useState(() => new URLSearchParams(window.location.search).has('share') && !supabase)
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -104,6 +95,15 @@ export default function Gallery() {
   const [collectionName, setCollectionName] = useState('')
   const fileInput = useRef<HTMLInputElement>(null)
   const accountMenuRef = useRef<HTMLDivElement>(null)
+  const toastTimer = useRef<number | undefined>(undefined)
+
+  const showToast = useCallback((message: string, duration = 3000) => {
+    window.clearTimeout(toastTimer.current)
+    setToast(message)
+    toastTimer.current = window.setTimeout(() => setToast(''), duration)
+  }, [])
+
+  useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
   useEffect(() => {
     const timer = window.setTimeout(() => setInitialLoading(false), 650)
@@ -111,8 +111,30 @@ export default function Gallery() {
   }, [])
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(images.filter((image) => !image.cloud)))
-  }, [images])
+    let cancelled = false
+    void loadLocalImages<GalleryImage>().then((stored) => {
+      if (cancelled) return
+      setImages((current) => {
+        const ids = new Set(current.map((image) => image.id))
+        return [...current, ...stored.filter((image) => !ids.has(image.id))]
+      })
+      const shareToken = new URLSearchParams(window.location.search).get('share')
+      const shared = shareToken ? stored.find((image) => image.shareToken === shareToken) : undefined
+      if (shared) setSelected(shared)
+      setLocalReady(true)
+    }).catch(() => {
+      if (cancelled) return
+      setLocalFailed(true)
+      showToast('Browser storage is unavailable. Local images will not be saved.', 5000)
+    })
+    return () => { cancelled = true }
+  }, [showToast])
+
+  useEffect(() => {
+    if (!localReady) return
+    void saveLocalImages(images.filter((image) => !image.cloud))
+      .catch(() => showToast('Could not save to this browser. Free up space and try again.', 5000))
+  }, [images, localReady, showToast])
 
   useEffect(() => {
     localStorage.setItem(LOCAL_COLLECTIONS_KEY, JSON.stringify(localCollections))
@@ -164,8 +186,7 @@ export default function Gallery() {
 
       if (error || !data?.url) {
         setShareFailed(true)
-        setToast('This share link is invalid or has been revoked.')
-        window.setTimeout(() => setToast(''), 3500)
+        showToast('This share link is invalid or has been revoked.', 3500)
         setShareLoading(false)
         return
       }
@@ -189,7 +210,24 @@ export default function Gallery() {
     }
 
     void loadSharedImage()
-  }, [])
+  }, [showToast])
+
+  useEffect(() => {
+    if (!user) return
+
+    let renewedAt = Date.now()
+    const renewIfStale = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - renewedAt < URL_REFRESH_MS) return
+      renewedAt = Date.now()
+      setUrlRefresh((count) => count + 1)
+    }
+    const timer = window.setInterval(renewIfStale, 60 * 1000)
+    document.addEventListener('visibilitychange', renewIfStale)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', renewIfStale)
+    }
+  }, [user])
 
   useEffect(() => {
     if (!supabase || !user) return
@@ -202,8 +240,7 @@ export default function Gallery() {
         .eq('user_id', user.id)
         .order('created_at', { ascending: false })
       if (imagesError) {
-        setToast(`Could not load your gallery: ${imagesError.message}`)
-        window.setTimeout(() => setToast(''), 3500)
+        showToast(`Could not load your gallery: ${imagesError.message}`, 3500)
         return
       }
 
@@ -213,8 +250,7 @@ export default function Gallery() {
         .eq('user_id', user.id)
         .order('created_at', { ascending: true })
       if (collectionsError) {
-        setToast(`Could not load your collections: ${collectionsError.message}`)
-        window.setTimeout(() => setToast(''), 3500)
+        showToast(`Could not load your collections: ${collectionsError.message}`, 3500)
       } else {
         setCloudCollections((collectionRows ?? []).map((row) => row.name))
       }
@@ -222,7 +258,7 @@ export default function Gallery() {
       const userImages = await Promise.all((data ?? []).map(async (row) => {
         const { data: signed } = await client.storage
           .from('gallery-images')
-          .createSignedUrl(row.storage_path, 60 * 60)
+          .createSignedUrl(row.storage_path, URL_LIFETIME_SECONDS)
 
         return {
           id: row.id,
@@ -244,16 +280,22 @@ export default function Gallery() {
 
       setImages((current) => {
         const ids = new Set(userImages.map((image) => image.id))
-        return [...userImages.filter((image) => image.url), ...current.filter((image) => !ids.has(image.id))]
+        const previousUrls = new Map(current.map((image) => [image.id, image.url]))
+        const renewedImages = userImages.map((image) => ({
+          ...image,
+          url: image.url || previousUrls.get(image.id) || '',
+        }))
+        return [...renewedImages.filter((image) => image.url), ...current.filter((image) => !ids.has(image.id))]
       })
       setSelected((current) => {
         if (!current) return current
-        return userImages.find((image) => image.id === current.id) ?? current
+        const renewed = userImages.find((image) => image.id === current.id)
+        return renewed ? { ...renewed, url: renewed.url || current.url } : current
       })
     }
 
     void loadUserImages()
-  }, [user])
+  }, [user, urlRefresh, showToast])
 
   const collections = useMemo(() => {
     const names = Array.from(new Set([...(user ? cloudCollections : localCollections), ...images.map((image) => image.collection).filter(Boolean)]))
@@ -267,10 +309,19 @@ export default function Gallery() {
       const matchesCollection = collection === 'All images' || collection === 'Favorites'
         ? true
         : image.collection === collection
-      const matchesFavorite = collection !== 'Favorites' && !showFavorites || image.favorite
+      const matchesFavorite = collection !== 'Favorites' || image.favorite
       return matchesQuery && matchesCollection && matchesFavorite
     })
-  }, [images, query, collection, showFavorites])
+  }, [images, query, collection])
+
+  useEffect(() => {
+    if (!selected?.shareToken || selected.owned) return
+
+    const timer = window.setInterval(() => {
+      void refreshPreview(selected)
+    }, URL_REFRESH_MS)
+    return () => window.clearInterval(timer)
+  }, [selected])
 
   const selectedIndex = selected ? filtered.findIndex((image) => image.id === selected.id) : -1
 
@@ -296,19 +347,16 @@ export default function Gallery() {
     if (!selectedFiles.length) return
     const rawLimit = supabase && user ? 15 : 6
     if (selectedFiles.some((file) => file.size > rawLimit * 1024 * 1024)) {
-      setToast(`Choose files smaller than ${rawLimit} MB before metadata cleanup.`)
-      window.setTimeout(() => setToast(''), 3500)
+      showToast(`Choose files smaller than ${rawLimit} MB before metadata cleanup.`, 3500)
       return
     }
     if (selectedFiles.length > 12) {
-      setToast('Upload up to 12 images at a time.')
-      window.setTimeout(() => setToast(''), 3000)
+      showToast('Upload up to 12 images at a time.', 3000)
       return
     }
     const uploadCollection = !['All images', 'Favorites'].includes(collection) ? collection : 'Unsorted'
     if (isCloudConfigured && !user) {
-      setToast('Sign in before uploading to your private gallery.')
-      window.setTimeout(() => setToast(''), 3000)
+      showToast('Sign in before uploading to your private gallery.', 3000)
       return
     }
 
@@ -354,7 +402,7 @@ export default function Gallery() {
 
           const { data: signed, error: signedError } = await supabase.storage
             .from('gallery-images')
-            .createSignedUrl(storagePath, 60 * 60)
+            .createSignedUrl(storagePath, URL_LIFETIME_SECONDS)
           if (signedError) throw signedError
 
           additions.push({
@@ -399,8 +447,7 @@ export default function Gallery() {
       }
 
       setImages((current) => [...additions, ...current])
-      setToast(`${additions.length} ${additions.length === 1 ? 'image' : 'images'} uploaded`)
-      window.setTimeout(() => setToast(''), 2600)
+      showToast(`${additions.length} ${additions.length === 1 ? 'image' : 'images'} uploaded`, 2600)
       window.setTimeout(() => {
         setUploading(false)
         setUploadOpen(false)
@@ -413,15 +460,13 @@ export default function Gallery() {
       }
       setUploading(false)
       setUploadProgress(0)
-      setToast(error instanceof Error ? error.message : 'Unable to upload image')
-      window.setTimeout(() => setToast(''), 3500)
+      showToast(error instanceof Error ? error.message : 'Unable to upload image', 3500)
     }
   }
 
   async function createShareLink(image: GalleryImage): Promise<string | null> {
     if (!supabase || !user || !image.cloud || !image.owned) {
-      setToast('Sign in and upload this image to create a shareable link.')
-      window.setTimeout(() => setToast(''), 3000)
+      showToast('Sign in and upload this image to create a shareable link.', 3000)
       return null
     }
 
@@ -434,8 +479,7 @@ export default function Gallery() {
         .eq('user_id', user.id)
         .single()
       if (recordError || !record) {
-        setToast(recordError?.message ?? 'Could not load this image.')
-        window.setTimeout(() => setToast(''), 3000)
+        showToast(recordError?.message ?? 'Could not load this image.', 3000)
         return null
       }
 
@@ -443,8 +487,7 @@ export default function Gallery() {
         .from('gallery-images')
         .download(record.storage_path)
       if (downloadError || !original) {
-        setToast(downloadError?.message ?? 'Could not load this image.')
-        window.setTimeout(() => setToast(''), 3000)
+        showToast(downloadError?.message ?? 'Could not load this image.', 3000)
         return null
       }
 
@@ -477,7 +520,7 @@ export default function Gallery() {
         }
 
         await supabase.storage.from('gallery-images').remove([record.storage_path])
-        const { data: signed } = await supabase.storage.from('gallery-images').createSignedUrl(safePath, 60 * 60)
+        const { data: signed } = await supabase.storage.from('gallery-images').createSignedUrl(safePath, URL_LIFETIME_SECONDS)
         updated = {
           ...image,
           url: signed?.signedUrl ?? image.url,
@@ -491,8 +534,7 @@ export default function Gallery() {
         setImages((current) => current.map((item) => item.id === image.id ? updated : item))
         setSelected((current) => current?.id === image.id ? updated : current)
       } catch (error) {
-        setToast(error instanceof Error ? error.message : 'Could not remove private metadata from this image.')
-        window.setTimeout(() => setToast(''), 3500)
+        showToast(error instanceof Error ? error.message : 'Could not remove private metadata from this image.', 3500)
         return null
       }
     }
@@ -507,8 +549,7 @@ export default function Gallery() {
         .eq('user_id', user.id)
 
       if (error) {
-        setToast(error.message)
-        window.setTimeout(() => setToast(''), 3000)
+        showToast(error.message, 3000)
         return null
       }
 
@@ -528,8 +569,7 @@ export default function Gallery() {
       if (navigator.share) await navigator.share({ title: image.name, url })
       else {
         await navigator.clipboard.writeText(url)
-        setToast('Share link copied')
-        window.setTimeout(() => setToast(''), 2600)
+        showToast('Share link copied', 2600)
       }
     } catch {
       // Native share sheets can be dismissed without an error requiring action.
@@ -545,16 +585,14 @@ export default function Gallery() {
       .eq('user_id', user.id)
 
     if (error) {
-      setToast(error.message)
-      window.setTimeout(() => setToast(''), 3000)
+      showToast(error.message, 3000)
       return
     }
 
     const updated = { ...image, isPublic: false, shareToken: null }
     setImages((current) => current.map((item) => item.id === image.id ? updated : item))
     setSelected(updated)
-    setToast('Share link revoked. Previously opened image URLs may remain valid for up to one minute.')
-    window.setTimeout(() => setToast(''), 4500)
+    showToast('Share link revoked. Previously opened image URLs may remain valid for up to one minute.', 4500)
   }
 
   async function copyShareLink(image: GalleryImage) {
@@ -562,11 +600,9 @@ export default function Gallery() {
     if (!url) return
     try {
       await navigator.clipboard.writeText(url)
-      setToast('Share link copied')
-      window.setTimeout(() => setToast(''), 2600)
+      showToast('Share link copied', 2600)
     } catch {
-      setToast('Clipboard access is unavailable in this browser.')
-      window.setTimeout(() => setToast(''), 3000)
+      showToast('Clipboard access is unavailable in this browser.', 3000)
     }
   }
 
@@ -574,8 +610,7 @@ export default function Gallery() {
     const image = images.find((item) => item.id === id)
     if (!image || !window.confirm(`Delete “${image.name}” from your gallery? This cannot be undone.`)) return
     if (image.owned && !user) {
-      setToast('Sign in to delete this image from cloud storage.')
-      window.setTimeout(() => setToast(''), 3000)
+      showToast('Sign in to delete this image from cloud storage.', 3000)
       return
     }
 
@@ -587,31 +622,27 @@ export default function Gallery() {
         .eq('user_id', user.id)
         .maybeSingle()
       if (lookupError) {
-        setToast(lookupError.message)
-        window.setTimeout(() => setToast(''), 3000)
+        showToast(lookupError.message, 3000)
         return
       }
 
       if (data?.storage_path) {
         const { error } = await supabase.storage.from('gallery-images').remove([data.storage_path])
         if (error) {
-          setToast(error.message)
-          window.setTimeout(() => setToast(''), 3000)
+          showToast(error.message, 3000)
           return
         }
       }
       const { error } = await supabase.from('images').delete().eq('id', id).eq('user_id', user.id)
       if (error) {
-        setToast(error.message)
-        window.setTimeout(() => setToast(''), 3000)
+        showToast(error.message, 3000)
         return
       }
     }
 
     setImages((current) => current.filter((image) => image.id !== id))
     setSelected(null)
-    setToast('Image deleted')
-    window.setTimeout(() => setToast(''), 2400)
+    showToast('Image deleted', 2400)
   }
 
   async function toggleFavorite(id: string) {
@@ -622,8 +653,7 @@ export default function Gallery() {
     if (supabase && user && target.owned) {
       const { error } = await supabase.from('images').update({ favorite: nextFavorite }).eq('id', id).eq('user_id', user.id)
       if (error) {
-        setToast(error.message)
-        window.setTimeout(() => setToast(''), 3000)
+        showToast(error.message, 3000)
         return
       }
     }
@@ -641,16 +671,14 @@ export default function Gallery() {
           { onConflict: 'user_id,name', ignoreDuplicates: true },
         )
         if (collectionError) {
-          setToast(collectionError.message)
-          window.setTimeout(() => setToast(''), 3000)
+          showToast(collectionError.message, 3000)
           return
         }
         setCloudCollections((current) => [...current, nextCollection])
       }
       const { error } = await supabase.from('images').update({ collection: nextCollection }).eq('id', image.id).eq('user_id', user.id)
       if (error) {
-        setToast(error.message)
-        window.setTimeout(() => setToast(''), 3000)
+        showToast(error.message, 3000)
         return
       }
     }
@@ -669,16 +697,14 @@ export default function Gallery() {
     const activeCollections = user && supabase ? cloudCollections : localCollections
     const duplicate = activeCollections.some((item) => item.toLowerCase() === name.toLowerCase())
     if (duplicate) {
-      setToast('A collection with that name already exists.')
-      window.setTimeout(() => setToast(''), 2600)
+      showToast('A collection with that name already exists.', 2600)
       return
     }
 
     if (supabase && user) {
       const { error } = await supabase.from('collections').insert({ user_id: user.id, name })
       if (error) {
-        setToast(error.message)
-        window.setTimeout(() => setToast(''), 3000)
+        showToast(error.message, 3000)
         return
       }
       setCloudCollections((current) => [...current, name])
@@ -686,11 +712,9 @@ export default function Gallery() {
       setLocalCollections((current) => [...current, name])
     }
     setCollection(name)
-    setShowFavorites(false)
     setCollectionName('')
     setCollectionOpen(false)
-    setToast(`Collection “${name}” created`)
-    window.setTimeout(() => setToast(''), 2400)
+    showToast(`Collection “${name}” created`, 2400)
   }
 
   async function submitAuth(event: FormEvent<HTMLFormElement>) {
@@ -704,12 +728,11 @@ export default function Gallery() {
         : await supabase.auth.signInWithPassword({ email: authEmail, password: authPassword })
 
       if (result.error) throw result.error
-      setToast(authMode === 'signup' ? 'Account created — check your email to confirm' : 'Signed in')
+      showToast(authMode === 'signup' ? 'Account created — check your email to confirm' : 'Signed in', 3500)
       setAuthOpen(false)
       setAuthPassword('')
     } catch (error) {
-      setToast(error instanceof Error ? error.message : 'Authentication failed.')
-      window.setTimeout(() => setToast(''), 3500)
+      showToast(error instanceof Error ? error.message : 'Authentication failed.', 3500)
     } finally {
       setAuthBusy(false)
     }
@@ -724,11 +747,9 @@ export default function Gallery() {
       setSignoutConfirmOpen(false)
       setAccountMenuOpen(false)
       setAuthPassword('')
-      setToast('Signed out here. Your cloud images remain in your account.')
-      window.setTimeout(() => setToast(''), 3500)
+      showToast('Signed out here. Your cloud images remain in your account.', 3500)
     } catch (error) {
-      setToast(error instanceof Error ? error.message : 'Could not sign out.')
-      window.setTimeout(() => setToast(''), 3500)
+      showToast(error instanceof Error ? error.message : 'Could not sign out.', 3500)
     } finally {
       setSigningOut(false)
     }
@@ -765,8 +786,7 @@ export default function Gallery() {
       anchor.remove()
       window.setTimeout(() => URL.revokeObjectURL(blobUrl), 1000)
     } catch (error) {
-      setToast(error instanceof Error ? error.message : 'Download failed.')
-      window.setTimeout(() => setToast(''), 3500)
+      showToast(error instanceof Error ? error.message : 'Download failed.', 3500)
     }
   }
 
@@ -774,7 +794,7 @@ export default function Gallery() {
     if (!supabase || !image.cloud) return image.url
 
     if (image.owned && image.storagePath) {
-      const { data, error } = await supabase.storage.from('gallery-images').createSignedUrl(image.storagePath, 60 * 60)
+      const { data, error } = await supabase.storage.from('gallery-images').createSignedUrl(image.storagePath, URL_LIFETIME_SECONDS)
       if (error || !data?.signedUrl) return null
       const refreshed = { ...image, url: data.signedUrl }
       setImages((current) => current.map((item) => item.id === image.id ? refreshed : item))
@@ -811,7 +831,7 @@ export default function Gallery() {
             <button
               key={item}
               className={`nav-item ${collection === item ? 'active' : ''}`}
-              onClick={() => { setCollection(item); setShowFavorites(item === 'Favorites') }}
+              onClick={() => setCollection(item)}
             >
               {item === 'All images' ? <Grid2X2 size={18} /> : item === 'Favorites' ? <Heart size={18} /> : <span className="nav-dot" />}
               <span>{item}</span>
@@ -890,13 +910,20 @@ export default function Gallery() {
             <p>The link may have expired or been revoked by its owner.</p>
             <button className="upload-button" onClick={showGalleryFromShareError}>Back to gallery</button>
           </section>
-        ) : initialLoading ? (
+        ) : initialLoading || (!localReady && !localFailed && images.length === 0) ? (
           <section className="gallery-grid skeleton-grid" aria-label="Loading gallery">
             {[0, 1, 2, 3, 4, 5, 6, 7].map((item) => (
               <div className="gallery-skeleton image-enter" style={{ animationDelay: `${item * 55}ms` }} key={item}>
                 <div className="skeleton-shimmer" />
               </div>
             ))}
+          </section>
+        ) : filtered.length === 0 && images.length > 0 ? (
+          <section className="empty-state">
+            <div className="empty-icon"><Search size={28} /></div>
+            <h2>{query.trim() ? 'No matching images' : collection === 'Favorites' ? 'No favorites yet' : 'This collection is empty'}</h2>
+            <p>{query.trim() ? 'Try another name or clear the search.' : collection === 'Favorites' ? 'Tap the heart on an image to add it here.' : 'Uploads made while this collection is open will be added to it.'}</p>
+            {query.trim() && <button className="upload-button" onClick={() => setQuery('')}>Clear search</button>}
           </section>
         ) : filtered.length === 0 ? (
           <section className="empty-state">
@@ -1071,7 +1098,8 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
   onFavorite: (id: string) => void
 }) {
   const [loaded, setLoaded] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const failed = failedUrl === image.url
 
   return (
     <article
@@ -1096,7 +1124,7 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
           src={image.url}
           alt={image.name}
           onLoad={() => setLoaded(true)}
-          onError={() => { setFailed(true); setLoaded(true) }}
+          onError={() => { setFailedUrl(image.url); setLoaded(true) }}
           className={loaded ? 'loaded' : ''}
         />
       )}
@@ -1114,7 +1142,8 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
 
 function PreviewImage({ image, onRetry }: { image: GalleryImage; onRetry: () => Promise<string | null> }) {
   const [loaded, setLoaded] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  const failed = failedUrl === image.url
   const [retrying, setRetrying] = useState(false)
 
   async function retryImage() {
@@ -1122,7 +1151,6 @@ function PreviewImage({ image, onRetry }: { image: GalleryImage; onRetry: () => 
     const refreshedUrl = await onRetry()
     setRetrying(false)
     if (refreshedUrl) {
-      setFailed(false)
       setLoaded(false)
     }
   }
@@ -1137,7 +1165,7 @@ function PreviewImage({ image, onRetry }: { image: GalleryImage; onRetry: () => 
           src={image.url}
           alt={image.name}
           onLoad={() => setLoaded(true)}
-          onError={() => { setFailed(true); setLoaded(true) }}
+          onError={() => { setFailedUrl(image.url); setLoaded(true) }}
           className={loaded ? 'loaded' : ''}
         />
       )}
