@@ -64,6 +64,24 @@ async function stripImageMetadata(file: File): Promise<File> {
   return new File([blob], `${name}.${extension}`, { type: blob.type, lastModified: Date.now() })
 }
 
+function describeUploadError(error: unknown): { message: string; code?: string } {
+  if (error instanceof Error) return { message: error.message }
+  if (typeof error === 'string') return { message: error }
+  if (error && typeof error === 'object') {
+    const record = error as Record<string, unknown>
+    const code = typeof record.code === 'string' ? record.code : undefined
+    const parts = [record.message, record.details, record.hint]
+      .filter((part): part is string => typeof part === 'string' && part.length > 0)
+    if (parts.length) return { message: parts.join(' — '), code }
+    try {
+      return { message: JSON.stringify(record), code }
+    } catch {
+      return { message: 'Supabase returned an unreadable error response.', code }
+    }
+  }
+  return { message: 'Unknown error while uploading.' }
+}
+
 export default function Gallery() {
   const [images, setImages] = useState<GalleryImage[]>([])
   const [localReady, setLocalReady] = useState(false)
@@ -402,7 +420,7 @@ export default function Gallery() {
           if (uploadError) throw uploadError
           uploadedPaths.push(storagePath)
           setUploadProgress(15 + Math.round(((index + 0.55) / preparedFiles.length) * 75))
-          currentStage = `Saving image ${index + 1} of ${preparedFiles.length}`
+          currentStage = `Recording image ${index + 1} of ${preparedFiles.length} in the database`
           setUploadStatus(currentStage)
 
           const name = file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' ')
@@ -422,6 +440,8 @@ export default function Gallery() {
           if (insertError) throw insertError
           insertedIds.push(id)
 
+          currentStage = `Creating secure access for image ${index + 1} of ${preparedFiles.length}`
+          setUploadStatus(currentStage)
           const { data: signed, error: signedError } = await client.storage
             .from('gallery-images')
             .createSignedUrl(storagePath, URL_LIFETIME_SECONDS)
@@ -458,17 +478,22 @@ export default function Gallery() {
       return true
     } catch (error) {
       if (uploadedPaths.length) {
-        await client.storage.from('gallery-images').remove(uploadedPaths)
-        if (insertedIds.length) await client.from('images').delete().in('id', insertedIds)
+        try {
+          await client.storage.from('gallery-images').remove(uploadedPaths)
+          if (insertedIds.length) await client.from('images').delete().in('id', insertedIds)
+        } catch {
+          // Keep the original operation error visible if cleanup also fails.
+        }
       }
       setUploading(false)
       setUploadProgress(0)
       setUploadStatus('')
-      const errorMessage = error instanceof Error ? error.message : 'Unexpected upload error.'
-      const migrationHint = /row.level security|permission denied|column .* does not exist/i.test(errorMessage)
+      const { message: errorMessage, code } = describeUploadError(error)
+      const diagnostic = code ? ` [${code}]` : ''
+      const migrationHint = /row.level security|permission denied|column .* does not exist|42501|pgrst204/i.test(`${errorMessage} ${code ?? ''}`)
         ? ' Check that the latest supabase.sql was run in your project.'
         : ''
-      const message = `${currentStage} failed: ${errorMessage}.${migrationHint}`
+      const message = `${currentStage} failed${diagnostic}: ${errorMessage}.${migrationHint}`
       setUploadError(message)
       showToast(message, 8500)
       return false
