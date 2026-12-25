@@ -1263,6 +1263,10 @@ export default function Gallery() {
 
   function beginRenameImage(image: GalleryImage) {
     if (!image.owned && image.cloud) return
+    if (localSyncing && !image.cloud) {
+      showToast('Wait for device images to finish syncing before renaming.', 3500)
+      return
+    }
     setImageNameDraft(image.name)
     setRenamingImageId(image.id)
   }
