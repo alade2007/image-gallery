@@ -1549,6 +1549,7 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
         <div className="image-load-error"><ImageOff size={20} /><span>Image unavailable</span><small>Open the preview to retry loading</small></div>
       ) : (
         <img
+          ref={imageRef}
           src={image.url}
           alt={image.name}
           onLoad={() => setLoaded(true)}
@@ -1577,6 +1578,7 @@ function PreviewImage({ image, onRetry, onDimensions }: { image: GalleryImage; o
   const failed = failedUrl === image.url
   const [retrying, setRetrying] = useState(false)
   const frameRef = useRef<HTMLDivElement>(null)
+  const imageRef = useRef<HTMLImageElement>(null)
 
   function updateZoom(nextZoom: number) {
     const boundedZoom = Math.min(3, Math.max(1, Math.round(nextZoom * 4) / 4))
@@ -1602,8 +1604,14 @@ function PreviewImage({ image, onRetry, onDimensions }: { image: GalleryImage; o
       event.currentTarget.setPointerCapture(event.pointerId)
     }} onPointerMove={(event) => {
       if (!dragStart.current || !frameRef.current) return
-      const maxX = frameRef.current.clientWidth * (zoom - 1) / 2
-      const maxY = frameRef.current.clientHeight * (zoom - 1) / 2
+      const frameWidth = frameRef.current.clientWidth
+      const frameHeight = frameRef.current.clientHeight
+      const image = imageRef.current
+      const fitScale = image ? Math.min(frameWidth / image.naturalWidth, frameHeight / image.naturalHeight) : 1
+      const renderedWidth = image ? image.naturalWidth * fitScale : frameWidth
+      const renderedHeight = image ? image.naturalHeight * fitScale : frameHeight
+      const maxX = Math.max(0, (renderedWidth * zoom - frameWidth) / 2)
+      const maxY = Math.max(0, (renderedHeight * zoom - frameHeight) / 2)
       const nextX = dragStart.current.panX + event.clientX - dragStart.current.x
       const nextY = dragStart.current.panY + event.clientY - dragStart.current.y
       setPan({ x: Math.min(maxX, Math.max(-maxX, nextX)), y: Math.min(maxY, Math.max(-maxY, nextY)) })
