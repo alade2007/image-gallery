@@ -1,22 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-
-export type Theme = 'light' | 'dark'
-type ThemePreference = Theme | 'system'
-
-type ThemeContextValue = {
-  theme: Theme
-  preference: ThemePreference
-  setTheme: (theme: Theme) => void
-  useSystemTheme: () => void
-}
-
-const ThemeContext = createContext<ThemeContextValue | null>(null)
-const STORAGE_KEY = 'luma.gallery.theme'
+import { ThemeContext } from './ThemeContext'
+import type { Theme, ThemePreference, ThemeContextValue } from './ThemeContext'
 
 function readPreference(): ThemePreference {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY)
+    const saved = localStorage.getItem('luma.gallery.theme')
     if (saved === 'light' || saved === 'dark' || saved === 'system') return saved
   } catch {
     // Continue with the operating-system preference when storage is unavailable.
@@ -42,7 +31,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.dataset.theme = theme
     document.documentElement.style.colorScheme = theme
     try {
-      localStorage.setItem(STORAGE_KEY, preference)
+      localStorage.setItem('luma.gallery.theme', preference)
     } catch {
       // The selected theme still applies for this session if storage is blocked.
     }
@@ -56,10 +45,4 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }), [theme, preference])
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
-}
-
-export function useTheme() {
-  const context = useContext(ThemeContext)
-  if (!context) throw new Error('useTheme must be used inside ThemeProvider')
-  return context
 }
