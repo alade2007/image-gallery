@@ -993,3 +993,175 @@ button {
 @media(max-width:380px){.viewer-topbar{padding-inline:8px}.viewer-file-heading strong{max-width:42vw}.premium-preview-stage{padding-inline:38px}.viewer-inspector{padding-inline:8px}.viewer-collection-control{min-width:95px}.viewer-collection-control select{max-width:110px}.viewer-action{min-width:40px;padding-inline:9px}}
 @media(max-height:520px) and (orientation:landscape){.lightbox.premium-viewer{height:calc(100dvh - 12px);min-height:0}.viewer-topbar{min-height:48px;flex-basis:48px}.viewer-inspector{padding-block:7px;gap:8px}.viewer-image-icon{display:none}.viewer-image-copy span{display:none}.viewer-action{min-height:34px}}
 @media(prefers-reduced-motion:reduce){.viewer-action{transition:none}}
+
+
+/* Unified form controls and responsive modal layout */
+:root {
+  --luma-control-bg: #202531;
+  --luma-control-border: rgba(255,255,255,.14);
+  --luma-control-focus: #8e7be9;
+}
+.gallery-shell input:not([type="file"]),
+.gallery-shell select,
+.modal-backdrop input:not([type="file"]),
+.modal-backdrop select,
+.modal-backdrop textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 13px;
+  border: 1px solid var(--luma-control-border);
+  border-radius: 10px;
+  outline: none;
+  background: #202531;
+  color: #f0f2f7;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.35;
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+}
+.gallery-shell input::placeholder,
+.modal-backdrop input::placeholder,
+.modal-backdrop textarea::placeholder { color: #8992a2; opacity: 1; }
+.gallery-shell input:focus,
+.gallery-shell select:focus,
+.modal-backdrop input:focus,
+.modal-backdrop select:focus,
+.modal-backdrop textarea:focus {
+  border-color: #8e7be9;
+  box-shadow: 0 0 0 3px rgba(142,123,233,.18);
+}
+.gallery-shell select,
+.modal-backdrop select,
+.viewer-collection-control select {
+  appearance: none;
+  padding-right: 38px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23aeb6c5' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+}
+.modal-backdrop label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  color: #cbd1dc;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.modal-backdrop form {
+  display: grid;
+  gap: 18px;
+  width: 100%;
+  min-width: 0;
+}
+.modal-backdrop form button[type="submit"] { width: 100%; min-height: 46px; }
+.modal-backdrop button:focus-visible,
+.viewer-action:focus-visible,
+.viewer-icon-button:focus-visible {
+  outline: 2px solid #a99aff;
+  outline-offset: 3px;
+}
+.upload-modal,
+.auth-modal,
+.share-modal {
+  box-sizing: border-box;
+  width: min(100% - 28px, 520px);
+  max-height: min(88dvh, 760px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.upload-modal { padding: clamp(18px, 3vw, 28px); }
+.upload-modal header,
+.auth-modal header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 22px;
+}
+.upload-modal header > div,
+.auth-modal header > div { min-width: 0; }
+.upload-modal header h2,
+.auth-modal header h2 { margin: 0 0 7px; line-height: 1.15; }
+.upload-modal header p,
+.auth-modal header p { max-width: 42ch; line-height: 1.55; }
+.upload-modal header button,
+.auth-modal header button { flex: 0 0 40px; }
+.dropzone {
+  box-sizing: border-box;
+  min-height: clamp(190px, 28vh, 270px);
+  padding: clamp(20px, 4vw, 34px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+}
+.dropzone .upload-hint { max-width: 42ch; line-height: 1.5; overflow-wrap: anywhere; }
+.auth-modal form { gap: 17px; }
+.auth-modal .password-field { display: flex; align-items: stretch; position: relative; min-width: 0; }
+.auth-modal .password-field input { padding-right: 48px; }
+.auth-modal .password-toggle { position: absolute; top: 3px; right: 3px; width: 38px; height: 38px; }
+.collection-modal { max-width: 460px; }
+.viewer-collection-control { min-width: 150px; }
+.viewer-collection-control select { width: 100%; min-width: 0; }
+.share-link-field input { min-width: 0; }
+.share-link-field button { flex: 0 0 auto; min-height: 40px; padding: 0 14px; }
+.preview-copy-confirmation {
+  position: absolute;
+  z-index: 8;
+  left: 50%;
+  bottom: clamp(18px, 4%, 34px);
+  transform: translateX(-50%);
+  width: min(440px, calc(100% - 28px));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1px solid rgba(126,220,165,.34);
+  border-radius: 14px;
+  background: rgba(17,25,27,.94);
+  color: #f3f8f4;
+  box-shadow: 0 18px 55px rgba(0,0,0,.4);
+  backdrop-filter: blur(18px);
+  animation: preview-copy-enter .24s ease-out both;
+}
+.preview-copy-confirmation-icon {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: rgba(91,190,127,.16);
+  color: #82dfa4;
+}
+.preview-copy-confirmation-copy { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; text-align: left; }
+.preview-copy-confirmation-copy strong { font-size: 12px; font-weight: 750; }
+.preview-copy-confirmation-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #aeb9b5; font-size: 10px; }
+.preview-copy-confirmation > button { width: 30px; height: 30px; flex: 0 0 30px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: #b8c6bd; cursor: pointer; }
+.preview-copy-confirmation > button:hover { background: rgba(255,255,255,.1); color: #fff; }
+@keyframes preview-copy-enter { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@media (max-width: 700px) {
+  .modal-backdrop { align-items: center; padding: 14px; }
+  .upload-modal, .auth-modal, .share-modal { width: 100%; max-height: calc(100dvh - 28px); border-radius: 18px; }
+  .upload-modal header, .auth-modal header { margin-bottom: 18px; }
+  .dropzone { min-height: 180px; }
+  .viewer-collection-control { min-width: 0; width: min(42vw, 150px); }
+  .viewer-collection-control select { max-width: none; }
+  .preview-copy-confirmation { bottom: 14px; padding: 11px; }
+}
+@media (max-width: 380px) {
+  .share-link-field { flex-wrap: wrap; }
+  .share-link-field input { flex-basis: 100%; }
+  .share-link-field button { width: 100%; }
+  .share-modal-actions { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .preview-copy-confirmation { animation: none; }
+  .gallery-shell input, .gallery-shell select, .modal-backdrop input, .modal-backdrop select { transition: none; }
+}
