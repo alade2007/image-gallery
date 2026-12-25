@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { ArrowLeft, Eye, EyeOff, Grid2X2, LoaderCircle, LockKeyhole, LogOut, Mail, ShieldCheck, UserRound } from 'lucide-react'
-import { useAuth } from '../auth/AuthProvider'
+import { useAuth } from '../auth/useAuth'
 import { navigate, safeReturnPath } from '../auth/navigation'
 import { supabase } from '../lib/supabase'
 import './AuthRoutes.css'
