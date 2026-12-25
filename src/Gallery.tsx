@@ -1301,8 +1301,8 @@ export default function Gallery() {
 
       {uploadOpen && (
         <div className="modal-backdrop" onMouseDown={() => setUploadOpen(false)}>
-          <section className="upload-modal" onMouseDown={(event) => event.stopPropagation()}>
-            <header><div><h2>Upload to cloud</h2><p>Your private images sync across your devices.</p></div><button onClick={() => setUploadOpen(false)}><X size={18} /></button></header>
+          <section className="upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-title" onMouseDown={(event) => event.stopPropagation()}>
+            <header><div><h2 id="upload-title">Upload to cloud</h2><p>Your private images sync across your devices.</p></div><button type="button" aria-label="Close upload dialog" disabled={uploading} onClick={() => setUploadOpen(false)}><X size={18} /></button></header>
             <div
               role="button"
               tabIndex={uploading ? -1 : 0}
@@ -1346,9 +1346,9 @@ export default function Gallery() {
 
       {collectionOpen && (
         <div className="modal-backdrop" onMouseDown={() => setCollectionOpen(false)}>
-          <section className="auth-modal collection-modal" onMouseDown={(event) => event.stopPropagation()}>
+          <section className="auth-modal collection-modal" role="dialog" aria-modal="true" aria-labelledby="collection-title" onMouseDown={(event) => event.stopPropagation()}>
             <header>
-              <div><h2>New collection</h2><p>Organize future uploads into a named group.</p></div>
+              <div><h2 id="collection-title">New collection</h2><p>Organize future uploads into a named group.</p></div>
               <button aria-label="Close" onClick={() => setCollectionOpen(false)}><X size={18} /></button>
             </header>
             <form onSubmit={createCollection}>
@@ -1438,10 +1438,10 @@ export default function Gallery() {
 
       {authOpen && (
         <div className="modal-backdrop" onMouseDown={() => setAuthOpen(false)}>
-          <section className="auth-modal" onMouseDown={(event) => event.stopPropagation()}>
+          <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onMouseDown={(event) => event.stopPropagation()}>
             <header>
               <div>
-                <h2>{authMode === 'signup' ? 'Create account' : 'Welcome back'}</h2>
+                <h2 id="auth-title">{authMode === 'signup' ? 'Create account' : 'Welcome back'}</h2>
                 <p>Sign in to upload and sync images across devices.</p>
               </div>
               <button aria-label="Close" onClick={() => setAuthOpen(false)}><X size={18} /></button>
