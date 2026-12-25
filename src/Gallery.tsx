@@ -608,7 +608,7 @@ export default function Gallery() {
           }
           additions.push({
             id: crypto.randomUUID(),
-            name: file.name.replace(/\\.[^.]+$/, '').replace(/[-_]/g, ' '),
+            name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
             url: URL.createObjectURL(file),
             localBlob: file,
             size: file.size,
