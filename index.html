@@ -8,7 +8,26 @@
     <title>Luma — Image Gallery</title>
   </head>
   <body>
+    <div id="app-loader" role="status" aria-label="Loading Luma">
+      <div class="app-loader-card">
+        <div class="app-loader-orbit"><span class="app-loader-mark">L</span></div>
+        <strong>Luma</strong>
+        <span>Loading your gallery</span>
+      </div>
+    </div>
     <div id="root"></div>
+    <style>
+      #app-loader { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: #f8f9fc; transition: opacity .28s ease, visibility .28s ease; }
+      #app-loader.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+      .app-loader-card { display: flex; flex-direction: column; align-items: center; gap: 9px; color: #1d2433; }
+      .app-loader-card strong { font-size: 20px; letter-spacing: -.3px; }
+      .app-loader-card>span { color: #98a0af; font-size: 13px; }
+      .app-loader-orbit { width: 76px; height: 76px; margin-bottom: 8px; border-radius: 50%; display: grid; place-items: center; background: conic-gradient(from 0deg, transparent 0 58%, #7357e8 58% 72%, transparent 72% 100%); animation: app-loader-orbit 1.25s linear infinite; }
+      .app-loader-mark { width: 42px; height: 42px; border-radius: 12px; background: #7357e8; color: #fff; display: grid; place-items: center; font-size: 18px; font-weight: 800; box-shadow: 0 10px 24px rgba(115,87,232,.24); animation: app-loader-pulse 1.25s ease-in-out infinite; }
+      @keyframes app-loader-orbit { to { transform: rotate(360deg); } }
+      @keyframes app-loader-pulse { 50% { transform: scale(.92); } }
+      @media (prefers-reduced-motion: reduce) { .app-loader-orbit, .app-loader-mark { animation: none; } }
+    </style>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
-import { CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
 import './Gallery.css'
 import { supabase, isCloudConfigured } from './lib/supabase'
 import { loadLocalImages, saveLocalImages } from './lib/localImages'
@@ -103,7 +103,7 @@ export default function Gallery() {
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
   const [dragging, setDragging] = useState(false)
-  const [initialLoading, setInitialLoading] = useState(true)
+  const [cloudLoading, setCloudLoading] = useState(isCloudConfigured)
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploadStatus, setUploadStatus] = useState('')
   const [toast, setToast] = useState('')
@@ -134,11 +134,6 @@ export default function Gallery() {
   useEffect(() => {
     if (!authOpen) setAuthPasswordVisible(false)
   }, [authOpen])
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setInitialLoading(false), 900)
-    return () => window.clearTimeout(timer)
-  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -191,10 +186,15 @@ export default function Gallery() {
   useEffect(() => {
     if (!supabase) return
 
-    void supabase.auth.getSession().then(({ data }) => setUser(data.session?.user ?? null))
+    void supabase.auth.getSession().then(({ data }) => {
+      const sessionUser = data.session?.user ?? null
+      setUser(sessionUser)
+      if (!sessionUser) setCloudLoading(false)
+    })
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null)
       if (!session?.user) {
+        setCloudLoading(false)
         setImages((current) => current.filter((image) => !image.owned))
         setSelected((current) => current?.owned ? null : current)
         setCloudCollections([])
@@ -270,6 +270,7 @@ export default function Gallery() {
         .eq('user_id', user.id)
         .order('created_at', { ascending: false })
       if (imagesError) {
+        setCloudLoading(false)
         showToast(`Could not load your gallery: ${imagesError.message}`, 3500)
         return
       }
@@ -285,15 +286,114 @@ export default function Gallery() {
         setCloudCollections((collectionRows ?? []).map((row) => row.name))
       }
 
-      const userImages = await Promise.all((data ?? []).map(async (row) => {
-        const { data: signed } = await client.storage
+      const imageRows = [...(data ?? [])]
+      const { data: rootObjects } = await client.storage
+        .from('gallery-images')
+        .list('', { limit: 1000, sortBy: { column: 'name', order: 'asc' } })
+      const { data: folderObjects } = await client.storage
+        .from('gallery-images')
+        .list(user.id, { limit: 1000, sortBy: { column: 'name', order: 'asc' } })
+
+      type ListedStorageObject = {
+        name: string
+        metadata?: { size?: number; mimetype?: string }
+      }
+
+      const storageObjects = new Map<string, ListedStorageObject>()
+      for (const object of (rootObjects ?? []) as ListedStorageObject[]) {
+        if (object.name && !object.name.endsWith('/')) storageObjects.set(object.name, object)
+      }
+      for (const object of (folderObjects ?? []) as ListedStorageObject[]) {
+        if (object.name && !object.name.endsWith('/')) {
+          storageObjects.set(`${user.id}/${object.name}`, object)
+        }
+      }
+
+      const normalizeName = (value: string) => value
+        .toLowerCase()
+        .replace(/\.[^.]+$/, '')
+        .replace(/[^a-z0-9]/g, '')
+
+      const matchedObjects = new Set<string>()
+      for (const row of imageRows) {
+        const { data: exactSigned, error: exactError } = await client.storage
           .from('gallery-images')
           .createSignedUrl(row.storage_path, URL_LIFETIME_SECONDS)
+        if (!exactError && exactSigned?.signedUrl) continue
+
+        let bestPath = ''
+        let bestScore = 0
+        for (const [objectPath, object] of storageObjects) {
+          if (matchedObjects.has(objectPath)) continue
+
+          const objectName = objectPath.split('/').pop() ?? objectPath
+          const rowStem = normalizeName(row.storage_path.split('/').pop() ?? row.storage_path)
+          const objectStem = normalizeName(objectName)
+          const stemMatches = rowStem.length > 8 && rowStem === objectStem
+          const nameMatches = normalizeName(row.name) && normalizeName(row.name) === normalizeName(objectName)
+          const sizeMatches = typeof object.metadata?.size === 'number' && row.size_bytes === object.metadata.size
+          const mimeMatches = typeof object.metadata?.mimetype === 'string' && row.mime_type === object.metadata.mimetype
+
+          if (!stemMatches && !nameMatches && !(sizeMatches && mimeMatches)) continue
+
+          const score = (stemMatches ? 1000 : 0) + (nameMatches ? 100 : 0) + (sizeMatches ? 40 : 0) + (mimeMatches ? 30 : 0)
+          if (score > bestScore) {
+            bestScore = score
+            bestPath = objectPath
+          }
+        }
+
+        if (!bestPath) continue
+
+        let repairedPath = bestPath
+        if (!bestPath.startsWith(`${user.id}/`)) {
+          const { data: original, error: downloadError } = await client.storage
+            .from('gallery-images')
+            .download(bestPath)
+          if (downloadError || !original) continue
+
+          const mimeType = row.mime_type || original.type || 'image/jpeg'
+          const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg'
+          repairedPath = buildUserStoragePath(user.id, extension)
+          const { error: uploadError } = await client.storage
+            .from('gallery-images')
+            .upload(repairedPath, original, { contentType: mimeType, cacheControl: '3600', upsert: false })
+          if (uploadError) continue
+        }
+
+        const { error: updateError } = await client
+          .from('images')
+          .update({ storage_path: repairedPath })
+          .eq('id', row.id)
+          .eq('user_id', user.id)
+        if (updateError) {
+          if (repairedPath !== bestPath) await client.storage.from('gallery-images').remove([repairedPath])
+          continue
+        }
+
+        row.storage_path = repairedPath
+        matchedObjects.add(bestPath)
+        if (repairedPath !== bestPath) await client.storage.from('gallery-images').remove([bestPath])
+      }
+
+      const userImages = await Promise.all((imageRows ?? []).map(async (row) => {
+        const candidates = new Set<string>([row.storage_path])
+
+        let signedUrl = ''
+        for (const candidate of candidates) {
+          const { data: signed, error: signedError } = await client.storage
+            .from('gallery-images')
+            .createSignedUrl(candidate, URL_LIFETIME_SECONDS)
+          if (!signedError && signed?.signedUrl) {
+            signedUrl = signed.signedUrl
+            break
+          }
+        }
 
         return {
           id: row.id,
           name: row.name,
-          url: signed?.signedUrl ?? '',
+          url: signedUrl,
           size: row.size_bytes,
           type: row.mime_type ?? 'image',
           createdAt: row.created_at,
@@ -315,13 +415,14 @@ export default function Gallery() {
           ...image,
           url: image.url || previousUrls.get(image.id) || '',
         }))
-        return [...renewedImages.filter((image) => image.url), ...current.filter((image) => !ids.has(image.id))]
+        return [...renewedImages, ...current.filter((image) => !ids.has(image.id))]
       })
       setSelected((current) => {
         if (!current) return current
         const renewed = userImages.find((image) => image.id === current.id)
         return renewed ? { ...renewed, url: renewed.url || current.url } : current
       })
+      setCloudLoading(false)
     }
 
     void loadUserImages()
@@ -358,6 +459,9 @@ export default function Gallery() {
   useEffect(() => {
     if (!selected) return
 
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         setSelected(null)
@@ -369,7 +473,10 @@ export default function Gallery() {
     }
 
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      document.body.style.overflow = previousOverflow
+    }
   }, [selected, selectedIndex, filtered])
 
   async function addFiles(files: FileList | File[]): Promise<boolean> {
@@ -444,7 +551,6 @@ export default function Gallery() {
             size_bytes: file.size,
             mime_type: file.type,
             is_public: false,
-            share_token: null,
             metadata_stripped: true,
           })
           if (insertError) throw insertError
@@ -460,7 +566,7 @@ export default function Gallery() {
           additions.push({
             id,
             name,
-            url: signed.signedUrl,
+            url: signed?.signedUrl ?? '',
             size: file.size,
             type: file.type,
             createdAt: new Date().toISOString(),
@@ -579,6 +685,14 @@ export default function Gallery() {
         if (uploadError) throw uploadError
 
         const nextToken = image.shareToken ?? crypto.randomUUID()
+        const { data: signed, error: signedError } = await supabase.storage
+          .from('gallery-images')
+          .createSignedUrl(safePath, URL_LIFETIME_SECONDS)
+        if (signedError || !signed?.signedUrl) {
+          await supabase.storage.from('gallery-images').remove([safePath])
+          throw new Error('The sanitized image could not be signed for viewing.')
+        }
+
         const { error: updateError } = await supabase
           .from('images')
           .update({
@@ -597,10 +711,9 @@ export default function Gallery() {
         }
 
         await supabase.storage.from('gallery-images').remove([record.storage_path])
-        const { data: signed } = await supabase.storage.from('gallery-images').createSignedUrl(safePath, URL_LIFETIME_SECONDS)
         updated = {
           ...image,
-          url: signed?.signedUrl ?? image.url,
+          url: signed.signedUrl,
           size: sanitized.size,
           type: sanitized.type,
           isPublic: true,
@@ -614,6 +727,19 @@ export default function Gallery() {
         showToast(error instanceof Error ? error.message : 'Could not remove private metadata from this image.', 3500)
         return null
       }
+    }
+
+    if (!updated.storagePath) {
+      showToast('This image has no valid Storage path.', 3500)
+      return null
+    }
+
+    const { data: verifiedSigned, error: verifyError } = await supabase.storage
+      .from('gallery-images')
+      .createSignedUrl(updated.storagePath, URL_LIFETIME_SECONDS)
+    if (verifyError || !verifiedSigned?.signedUrl) {
+      showToast('This image object is unavailable, so it cannot be shared.', 3500)
+      return null
     }
 
     let token = updated.shareToken
@@ -912,6 +1038,8 @@ export default function Gallery() {
             <button
               key={item}
               className={`nav-item ${collection === item ? 'active' : ''}`}
+              title={item}
+              aria-label={item}
               onClick={() => setCollection(item)}
             >
               {item === 'All images' ? <Grid2X2 size={18} /> : item === 'Favorites' ? <Heart size={18} /> : <span className="nav-dot" />}
@@ -923,8 +1051,8 @@ export default function Gallery() {
           ))}
         </nav>
 
-        <button className="new-collection" onClick={() => setCollectionOpen(true)}>
-          <FolderPlus size={16} /><span>New collection</span>
+        <button className="new-collection" aria-label="Create new collection" title="New collection" onClick={() => setCollectionOpen(true)}>
+          <FolderPlus size={16} /><span>New</span>
         </button>
 
         <div className="sidebar-footer">
@@ -991,15 +1119,7 @@ export default function Gallery() {
             <p>The link may have expired or been revoked by its owner.</p>
             <button className="upload-button" onClick={showGalleryFromShareError}>Back to gallery</button>
           </section>
-        ) : initialLoading ? (
-          <section className="initial-loader" role="status" aria-live="polite" aria-label="Loading Luma gallery">
-            <div className="initial-loader-orbit">
-              <span className="initial-loader-mark"><Grid2X2 size={24} /></span>
-            </div>
-            <strong>Luma</strong>
-            <span>Preparing your gallery…</span>
-          </section>
-        ) : (!localReady && !localFailed && images.length === 0) ? (
+        ) : (cloudLoading || (!localReady && !localFailed && images.length === 0)) ? (
           <section className="gallery-grid skeleton-grid" aria-label="Loading gallery">
             {[0, 1, 2, 3, 4, 5, 6, 7].map((item) => (
               <div className="gallery-skeleton image-enter" style={{ animationDelay: `${item * 55}ms` }} key={item}>
@@ -1097,28 +1217,45 @@ export default function Gallery() {
       )}
 
       {selected && (
-        <div className="lightbox-backdrop" onMouseDown={() => setSelected(null)}>
-          <section className="lightbox" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="lightbox-backdrop" onMouseDown={() => setSelected(null)} onTouchStart={(event) => {
+            event.currentTarget.dataset.touchStartX = String(event.touches[0]?.clientX ?? 0)
+          }}
+          onTouchEnd={(event) => {
+            const startX = Number(event.currentTarget.dataset.touchStartX ?? 0)
+            const endX = event.changedTouches[0]?.clientX ?? startX
+            const distance = endX - startX
+            if (Math.abs(distance) < 55) return
+            if (distance < 0 && selectedIndex >= 0 && selectedIndex < filtered.length - 1) navigatePreview(1)
+            if (distance > 0 && selectedIndex > 0) navigatePreview(-1)
+          }}
+        >
+          <section className="lightbox" role="dialog" aria-modal="true" aria-label={`Preview ${selected.name}`} onMouseDown={(event) => event.stopPropagation()}>
             <header className="lightbox-toolbar">
-              <span className="lightbox-position">{selectedIndex >= 0 ? `${selectedIndex + 1} / ${filtered.length}` : 'Shared image'}</span>
+              <div className="lightbox-heading">
+                <span className="lightbox-position">{selectedIndex >= 0 ? `${selectedIndex + 1} / ${filtered.length}` : 'Shared image'}</span>
+                <strong title={selected.name}>{selected.name}</strong>
+              </div>
               <div className="lightbox-toolbar-actions">
-                <button className="viewer-icon-button" aria-label="Download image" title="Download image" onClick={() => void downloadImage(selected)}><Download size={18} /></button>
                 <button className="lightbox-close" aria-label="Close preview" title="Close preview" onClick={() => setSelected(null)}><X size={20} /></button>
               </div>
             </header>
-            {selectedIndex > 0 && <button className="viewer-nav viewer-prev" aria-label="Previous image" title="Previous image" onClick={() => navigatePreview(-1)}><ChevronLeft size={22} /></button>}
-            {selectedIndex >= 0 && selectedIndex < filtered.length - 1 && <button className="viewer-nav viewer-next" aria-label="Next image" title="Next image" onClick={() => navigatePreview(1)}><ChevronRight size={22} /></button>}
-            <PreviewImage key={`${selected.id}-${selected.url}`} image={selected} onRetry={() => refreshPreview(selected)} />
+            <div className="preview-stage">
+              {selectedIndex > 0 && <button className="viewer-nav viewer-prev" aria-label="Previous image" title="Previous image" onClick={() => navigatePreview(-1)}><ChevronLeft size={22} /></button>}
+              {selectedIndex >= 0 && selectedIndex < filtered.length - 1 && <button className="viewer-nav viewer-next" aria-label="Next image" title="Next image" onClick={() => navigatePreview(1)}><ChevronRight size={22} /></button>}
+              <PreviewImage key={`${selected.id}-${selected.url}`} image={selected} onRetry={() => refreshPreview(selected)} />
+            </div>
             <div className="lightbox-details">
               <div className="lightbox-meta"><h2>{selected.name}</h2>{selected.type ? <p>{selected.type} · {Math.round(selected.size / 1024)} KB</p> : !selected.cloud && <p>Stored on this device only</p>}</div>
               {(selected.owned || !selected.cloud) && (
                 <label className="collection-picker" aria-label="Move to collection">
+                  <span>Collection</span>
                   <select value={selected.collection} onChange={(event) => void moveImageToCollection(selected, event.target.value)}>
                     {[...new Set(['Unsorted', ...(user ? cloudCollections : localCollections), ...images.map((image) => image.collection)])].map((name) => <option key={name} value={name}>{name}</option>)}
                   </select>
                 </label>
               )}
               <div className="detail-actions">
+                <button aria-label="Download image" title="Download image" onClick={() => void downloadImage(selected)}><Download size={17} /><span>Download</span></button>
                 {(selected.owned || !selected.cloud) && <button aria-label={selected.favorite ? 'Remove from favorites' : 'Add to favorites'} title={selected.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void toggleFavorite(selected.id)} className={selected.favorite ? 'active' : ''}><Heart size={17} fill={selected.favorite ? 'currentColor' : 'none'} /><span>Favorite</span></button>}
                 {!selected.cloud && <button aria-label="Save this image to cloud" title="Save this image to cloud" onClick={() => void syncLocalImageToCloud(selected)}><Upload size={17} /><span>Save to cloud</span></button>}
                 {selected.owned && <button aria-label="Share image" title="Share image" onClick={() => void shareImage(selected)}><Share2 size={17} /><span>Share</span></button>}
@@ -1213,7 +1350,7 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
 }) {
   const [loaded, setLoaded] = useState(false)
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  const failed = failedUrl === image.url
+  const failed = !image.url || failedUrl === image.url
 
   return (
     <article
@@ -1230,9 +1367,9 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
         }
       }}
     >
-      {!loaded && <div className="image-skeleton" aria-label="Loading image"><div className="skeleton-shimmer" /></div>}
+      {!loaded && !failed && <div className="image-skeleton" aria-label="Loading image"><div className="skeleton-shimmer" /></div>}
       {failed ? (
-        <div className="image-load-error"><ImageOff size={20} /><span>Image unavailable</span></div>
+        <div className="image-load-error"><ImageOff size={20} /><span>Image unavailable</span><small>Storage file missing</small></div>
       ) : (
         <img
           src={image.url}
@@ -1256,6 +1393,7 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
 
 function PreviewImage({ image, onRetry }: { image: GalleryImage; onRetry: () => Promise<string | null> }) {
   const [loaded, setLoaded] = useState(false)
+  const [zoom, setZoom] = useState(1)
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const failed = failedUrl === image.url
   const [retrying, setRetrying] = useState(false)
@@ -1264,14 +1402,12 @@ function PreviewImage({ image, onRetry }: { image: GalleryImage; onRetry: () => 
     setRetrying(true)
     const refreshedUrl = await onRetry()
     setRetrying(false)
-    if (refreshedUrl) {
-      setLoaded(false)
-    }
+    if (refreshedUrl) setLoaded(false)
   }
 
   return (
     <div className="preview-frame">
-      {!loaded && <div className="preview-skeleton"><LoaderCircle className="spin" size={30} /></div>}
+      {!loaded && !failed && <div className="preview-skeleton" aria-label="Loading preview"><div className="skeleton-shimmer" /></div>}
       {failed ? (
         <div className="preview-error"><ImageOff size={28} /><strong>Image unavailable</strong><span>The image link may have expired or the file could not be reached.</span><button onClick={() => void retryImage()} disabled={retrying}>{retrying ? <LoaderCircle className="spin" size={16} /> : 'Try again'}</button></div>
       ) : (
@@ -1281,7 +1417,16 @@ function PreviewImage({ image, onRetry }: { image: GalleryImage; onRetry: () => 
           onLoad={() => setLoaded(true)}
           onError={() => { setFailedUrl(image.url); setLoaded(true) }}
           className={loaded ? 'loaded' : ''}
+          style={{ transform: `scale(${zoom})` }}
         />
+      )}
+      {!failed && loaded && (
+        <div className="preview-zoom-controls" aria-label="Image zoom controls">
+          <button type="button" aria-label="Zoom out" title="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((current) => Math.max(1, current - 0.25))}><ZoomOut size={17} /></button>
+          <span>{Math.round(zoom * 100)}%</span>
+          <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom >= 3} onClick={() => setZoom((current) => Math.min(3, current + 0.25))}><ZoomIn size={17} /></button>
+          {zoom !== 1 && <button type="button" aria-label="Reset zoom" title="Reset zoom" onClick={() => setZoom(1)}><RotateCcw size={16} /></button>}
+        </div>
       )}
     </div>
   )
