@@ -1597,3 +1597,171 @@ button {
   .premium-preview-stage .preview-zoom-controls button,
   .premium-preview-stage .viewer-nav { transition: none; }
 }
+
+
+/* Final overlap and overflow hardening */
+.app-shell,
+.main-content,
+.topbar,
+.top-actions,
+.gallery-grid,
+.lightbox.premium-viewer,
+.viewer-topbar,
+.viewer-inspector,
+.premium-preview-stage,
+.preview-frame {
+  min-width: 0;
+}
+.viewer-topbar > *,
+.viewer-inspector > * {
+  min-width: 0;
+}
+.viewer-top-actions {
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.viewer-top-actions .viewer-icon-button {
+  flex: 0 0 38px;
+}
+.viewer-file-heading strong,
+.viewer-image-copy strong {
+  max-width: 100%;
+}
+.premium-preview-stage {
+  isolation: isolate;
+}
+.premium-preview-stage .preview-frame {
+  overflow: hidden;
+}
+.premium-preview-stage .preview-frame > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.premium-preview-stage .preview-zoom-controls {
+  z-index: 7;
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+}
+.premium-preview-stage .preview-copy-confirmation {
+  top: 14px;
+  bottom: auto;
+  z-index: 8;
+  width: min(440px, calc(100% - 28px));
+}
+.viewer-inspector {
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+.viewer-image-info,
+.viewer-collection-control,
+.viewer-action-group {
+  min-width: 0;
+}
+.viewer-collection-control select {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+}
+.viewer-action-group .viewer-action {
+  flex: 0 0 auto;
+}
+@media (max-width: 1100px) {
+  .viewer-inspector {
+    align-items: center;
+  }
+  .viewer-image-info {
+    flex: 1 1 180px;
+    max-width: 100%;
+  }
+  .viewer-collection-control {
+    flex: 0 1 150px;
+    max-width: 42%;
+  }
+  .viewer-action-group {
+    box-sizing: border-box;
+    flex: 1 0 100%;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+}
+@media (max-width: 700px) {
+  .viewer-topbar {
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+  }
+  .viewer-top-actions {
+    gap: 6px;
+  }
+  .viewer-top-actions .viewer-icon-button {
+    flex-basis: 36px;
+  }
+  .viewer-file-heading {
+    overflow: hidden;
+  }
+  .viewer-file-heading strong {
+    max-width: 100%;
+  }
+  .viewer-inspector {
+    flex-wrap: wrap;
+  }
+  .viewer-image-info {
+    flex: 1 1 calc(100% - 125px);
+    max-width: none;
+  }
+  .viewer-collection-control {
+    flex: 0 1 min(42vw, 150px);
+    width: min(42vw, 150px);
+    max-width: 46%;
+  }
+  .viewer-action-group {
+    flex: 1 0 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .premium-preview-stage .preview-copy-confirmation {
+    top: 10px;
+    bottom: auto;
+    padding: 10px 11px;
+  }
+}
+@media (max-width: 380px) {
+  .viewer-inspector {
+    gap: 7px;
+  }
+  .viewer-image-info {
+    flex-basis: calc(100% - 112px);
+  }
+  .viewer-collection-control {
+    flex-basis: 108px;
+    width: 108px;
+    max-width: 108px;
+  }
+  .viewer-collection-control select {
+    width: 100%;
+    padding-right: 28px;
+  }
+  .premium-preview-stage .preview-copy-confirmation {
+    width: calc(100% - 16px);
+    left: 8px;
+    transform: none;
+  }
+  .premium-preview-stage .preview-copy-confirmation-copy small {
+    max-width: 100%;
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .viewer-inspector {
+    max-height: 126px;
+    overflow: auto;
+  }
+  .viewer-action-group {
+    max-width: 100%;
+  }
+  .premium-preview-stage .preview-copy-confirmation {
+    top: 6px;
+    padding-block: 8px;
+  }
+}
