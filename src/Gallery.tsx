@@ -1549,7 +1549,6 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
         <div className="image-load-error"><ImageOff size={20} /><span>Image unavailable</span><small>Open the preview to retry loading</small></div>
       ) : (
         <img
-          ref={imageRef}
           src={image.url}
           alt={image.name}
           onLoad={() => setLoaded(true)}
@@ -1621,6 +1620,7 @@ function PreviewImage({ image, onRetry, onDimensions }: { image: GalleryImage; o
         <div className="preview-error"><ImageOff size={28} /><strong>Image unavailable</strong><span>The image link may have expired or the file could not be reached.</span><button onClick={() => void retryImage()} disabled={retrying}>{retrying ? <LoaderCircle className="spin" size={16} /> : 'Try again'}</button></div>
       ) : (
         <img
+          ref={imageRef}
           src={image.url}
           alt={image.name}
           onLoad={(event) => {
