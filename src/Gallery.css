@@ -1997,3 +1997,87 @@ body, .app-shell, .main-content { background: var(--gallery-page); color: var(--
   border-color: #3A465A;
   color: #DCE3EF;
 }
+
+
+/* Preview chrome follows the selected theme; the image stage stays dark for accurate viewing. */
+:root[data-theme="light"] .premium-viewer .viewer-topbar {
+  background: #FFFFFF;
+  border-bottom-color: #E6E9F0;
+}
+:root[data-theme="light"] .premium-viewer .viewer-brand-copy strong,
+:root[data-theme="light"] .premium-viewer .viewer-file-heading strong { color: #202535; }
+:root[data-theme="light"] .premium-viewer .viewer-brand-copy small,
+:root[data-theme="light"] .premium-viewer .viewer-file-heading span { color: #667085; }
+:root[data-theme="light"] .premium-viewer .viewer-topbar .viewer-icon-button {
+  background: #F1F3F8;
+  border-color: #E6E9F0;
+  color: #465064;
+}
+:root[data-theme="light"] .premium-viewer .viewer-topbar .viewer-icon-button:hover {
+  background: #F1EEFF;
+  border-color: #D8D0FF;
+  color: #5841C3;
+}
+:root[data-theme="dark"] .premium-viewer .viewer-topbar {
+  background: #191F2B;
+  border-bottom-color: #303849;
+}
+:root[data-theme="dark"] .premium-viewer .viewer-brand-copy strong,
+:root[data-theme="dark"] .premium-viewer .viewer-file-heading strong { color: #F0F2F8; }
+:root[data-theme="dark"] .premium-viewer .viewer-brand-copy small,
+:root[data-theme="dark"] .premium-viewer .viewer-file-heading span { color: #A0AABD; }
+:root[data-theme="dark"] .premium-viewer .viewer-topbar .viewer-icon-button {
+  background: #252E3D;
+  border-color: #3A465A;
+  color: #E1E6F0;
+}
+/* Keep primary actions branded and destructive actions clearly distinguishable in both themes. */
+:root[data-theme="light"] .premium-viewer .viewer-action-group .viewer-action-primary,
+:root[data-theme="dark"] .premium-viewer .viewer-action-group .viewer-action-primary {
+  border-color: #7160D6;
+  background: linear-gradient(135deg, #7965DF, #5B48C2);
+  color: #FFFFFF;
+}
+:root[data-theme="light"] .premium-viewer .viewer-action-group .viewer-action-danger,
+:root[data-theme="light"] .premium-viewer .viewer-action-group .viewer-action-delete {
+  color: #C13E55;
+}
+:root[data-theme="dark"] .premium-viewer .viewer-action-group .viewer-action-danger,
+:root[data-theme="dark"] .premium-viewer .viewer-action-group .viewer-action-delete {
+  color: #FF8798;
+}
+/* Share dialog uses the same surfaces, text and input contrast as the app theme. */
+:root[data-theme="light"] .premium-share-modal {
+  background: #FFFFFF;
+  border-color: #E6E9F0;
+  color: #202535;
+}
+:root[data-theme="light"] .premium-share-modal .share-link-card {
+  background: #F7F8FC;
+  border-color: #E6E9F0;
+}
+:root[data-theme="light"] .premium-share-modal .share-link-field input {
+  background: #FFFFFF;
+  border-color: #E6E9F0;
+  color: #202535;
+}
+:root[data-theme="light"] .premium-share-modal .share-secondary-action {
+  background: #F1F3F8;
+  border-color: #E6E9F0;
+  color: #465064;
+}
+:root[data-theme="dark"] .premium-share-modal .share-modal-icon {
+  background: #302B4B;
+  color: #B0A1FF;
+}
+:root[data-theme="dark"] .premium-share-modal .share-modal-heading>span { color: #B0A1FF; }
+:root[data-theme="dark"] .premium-share-modal .share-link-card>label { color: #A0AABD; }
+:root[data-theme="dark"] .premium-share-modal .share-secondary-action {
+  background: #252E3D;
+  border-color: #3A465A;
+  color: #E1E6F0;
+}
+:root[data-theme="dark"] .premium-share-modal .share-privacy-note {
+  border-top-color: #303849;
+  color: #A0AABD;
+}
