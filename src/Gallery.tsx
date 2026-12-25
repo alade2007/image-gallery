@@ -1936,22 +1936,39 @@ function GalleryCard({ image, index, thumbnailCacheKey, onOpen, onFavorite }: {
   const thumbnailUrlRef = useRef<string | null>(null)
   const thumbnailGenerationStarted = useRef(false)
   const mountedRef = useRef(true)
+  const cardRef = useRef<HTMLElement>(null)
   const failed = thumbnailResolved && (!image.url || failedUrl === image.url)
 
   useEffect(() => {
     let active = true
     mountedRef.current = true
-    void loadImageThumbnail(thumbnailCacheKey).then((thumbnail) => {
-      if (!active) return
-      if (thumbnail) {
-        const objectUrl = URL.createObjectURL(thumbnail)
-        thumbnailUrlRef.current = objectUrl
-        setThumbnailUrl(objectUrl)
-      }
-      setThumbnailResolved(true)
-    }).catch(() => {
-      if (active) setThumbnailResolved(true)
-    })
+
+    const resolveThumbnail = () => {
+      void loadImageThumbnail(thumbnailCacheKey).then((thumbnail) => {
+        if (!active) return
+        if (thumbnail) {
+          const objectUrl = URL.createObjectURL(thumbnail)
+          thumbnailUrlRef.current = objectUrl
+          setThumbnailUrl(objectUrl)
+        }
+        setThumbnailResolved(true)
+      }).catch(() => {
+        if (active) setThumbnailResolved(true)
+      })
+    }
+
+    const card = cardRef.current
+    if (!card || !('IntersectionObserver' in window)) {
+      resolveThumbnail()
+    } else {
+      const observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          observer.disconnect()
+          resolveThumbnail()
+        }
+      }, { rootMargin: '320px' })
+      observer.observe(card)
+    }
 
     return () => {
       active = false
@@ -1997,6 +2014,7 @@ function GalleryCard({ image, index, thumbnailCacheKey, onOpen, onFavorite }: {
 
   return (
     <article
+      ref={cardRef}
       role="group"
       tabIndex={0}
       aria-label={`${image.name}. Press Enter or Space to preview.`}
@@ -2015,6 +2033,7 @@ function GalleryCard({ image, index, thumbnailCacheKey, onOpen, onFavorite }: {
         <div className="image-load-error"><ImageOff size={20} /><span>Image unavailable</span><small>Open the preview to retry loading</small></div>
       ) : thumbnailResolved && (
         <img
+          key={corsEnabled ? 'cors-enabled' : 'cors-disabled'}
           src={thumbnailUrl ?? image.url}
           alt={image.name}
           crossOrigin={corsEnabled ? 'anonymous' : undefined}
