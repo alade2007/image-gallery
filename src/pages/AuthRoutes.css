@@ -151,3 +151,8 @@
 :root[data-theme="dark"] .account-route-loading { background: #10131b; color: #a0aabd; }
 :root[data-theme="dark"] .auth-route-guest,
 :root[data-theme="dark"] .account-dashboard-footnote { border-color: #303849; color: #929db1; }
+
+:root[data-theme="dark"] .auth-theme-toggle { position: absolute; top: 18px; right: 18px; }
+.auth-route-card { position: relative; }
+.auth-theme-toggle { position: absolute; top: 18px; right: 18px; }
+:root[data-theme="dark"] .auth-route-card .auth-theme-toggle .icon-button { background: #202736; border-color: #374256; color: #e6d58c; }
