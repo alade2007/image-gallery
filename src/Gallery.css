@@ -2208,7 +2208,11 @@ body, .app-shell, .main-content { background: var(--gallery-page); color: var(--
 
 .sidebar {
   z-index: 30;
-  overflow-x: visible;
+  overflow: visible;
+}
+.nav-list {
+  min-height: 0;
+  flex: 1 1 auto;
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -2655,4 +2659,68 @@ body, .app-shell, .main-content { background: var(--gallery-page); color: var(--
 @media (max-width: 620px) {
   .viewer-rename-form { width: min(230px, 48vw); }
   .viewer-rename-form input { font-size: 11px; }
+}
+
+
+/* Keep the storage popover outside the sidebar's scroll/overflow clipping area. */
+.storage-menu {
+  position: fixed;
+  z-index: 1000;
+  left: 14px;
+  right: auto;
+  bottom: 92px;
+  width: min(300px, calc(100vw - 28px));
+  max-height: min(68vh, 460px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.storage-menu-heading small,
+.storage-menu > p,
+.storage-menu-unavailable {
+  overflow-wrap: anywhere;
+}
+.storage-menu-action {
+  min-width: 0;
+  white-space: normal;
+  text-align: left;
+}
+@media (max-height: 560px) and (min-width: 901px) {
+  .storage-menu {
+    bottom: 82px;
+    max-height: calc(100vh - 110px);
+  }
+}
+
+/* Password visibility button used by the in-gallery sign-in modal. */
+.auth-modal .password-toggle {
+  appearance: none;
+  -webkit-appearance: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--gallery-border);
+  border-radius: 9px;
+  background: var(--gallery-surface-muted);
+  color: var(--gallery-text-secondary);
+  line-height: 1;
+  box-shadow: none;
+  transition: background .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
+}
+.auth-modal .password-toggle svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  stroke-width: 1.9;
+}
+.auth-modal .password-toggle:hover {
+  border-color: color-mix(in srgb, var(--gallery-accent) 42%, var(--gallery-border));
+  background: var(--gallery-accent-soft);
+  color: var(--gallery-accent);
+}
+.auth-modal .password-toggle:focus-visible {
+  outline: none;
+  border-color: var(--gallery-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gallery-focus) 22%, transparent);
 }
