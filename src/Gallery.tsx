@@ -804,15 +804,16 @@ export default function Gallery() {
       setSelected((current) => current?.id === image.id ? updated : current)
     }
 
+    if (!token) {
+      showToast('Could not create a valid share token.', 3000)
+      return null
+    }
+
     const shareUrl = new URL(window.location.href)
     shareUrl.search = ''
     shareUrl.hash = ''
     shareUrl.searchParams.set('share', token)
-      if (!token) {
-        showToast('Could not create a valid share token.', 3000)
-        return null
-      }
-      return shareUrl.toString()
+    return shareUrl.toString()
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not create the share link. Check your connection and try again.', 4000)
       return null
