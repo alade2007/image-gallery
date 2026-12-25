@@ -131,6 +131,7 @@ export default function Gallery() {
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploadStatus, setUploadStatus] = useState('')
   const [toast, setToast] = useState('')
+  const [shareDialog, setShareDialog] = useState<{ url: string; title: string } | null>(null)
   const [user, setUser] = useState<User | null>(null)
   const [authOpen, setAuthOpen] = useState(false)
   const [authEmail, setAuthEmail] = useState('')
@@ -820,24 +821,33 @@ export default function Gallery() {
 
   async function shareImage(image: GalleryImage) {
     const url = await createShareLink(image)
-    if (!url) return
+    if (url) setShareDialog({ url, title: image.name })
+  }
 
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title: image.name, text: `View ${image.name}`, url })
-        showToast('Share link sent', 2600)
-        return
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') return
-        // If the native share sheet is unavailable or fails, copy the link instead.
-      }
+  async function sharePreparedLink() {
+    if (!shareDialog) return
+    if (typeof navigator.share !== 'function') {
+      showToast('Your browser does not support the share sheet. Use Copy link instead.', 3500)
+      return
     }
 
     try {
-      await copyTextToClipboard(url)
-      showToast('Share link copied. Paste it anywhere to share this image.', 3500)
+      await navigator.share({ title: shareDialog.title, text: `View ${shareDialog.title}`, url: shareDialog.url })
+      setShareDialog(null)
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not share this image. Please copy the link from your browser address bar.', 4500)
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      showToast('The share sheet could not be opened. You can still copy the link.', 3500)
+    }
+  }
+
+  async function copyPreparedShareLink() {
+    if (!shareDialog) return
+    try {
+      await copyTextToClipboard(shareDialog.url)
+      setShareDialog(null)
+      showToast('Image link copied. Open it in another browser to test sharing.', 3500)
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not copy the image link.', 4500)
     }
   }
 
@@ -862,13 +872,7 @@ export default function Gallery() {
 
   async function copyShareLink(image: GalleryImage) {
     const url = await createShareLink(image)
-    if (!url) return
-    try {
-      await copyTextToClipboard(url)
-      showToast('Image link copied. Open it in another browser to test sharing.', 3500)
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not copy the image link.', 4500)
-    }
+    if (url) setShareDialog({ url, title: image.name })
   }
 
   async function deleteImage(id: string) {
@@ -1326,6 +1330,28 @@ export default function Gallery() {
                 {(selected.owned || !selected.cloud) && <button className="delete" aria-label="Delete image" title="Delete image" onClick={() => void deleteImage(selected.id)}><Trash2 size={17} /><span>Delete</span></button>}
               </div>
             </div>
+          </section>
+        </div>
+      )}
+
+      {shareDialog && (
+        <div className="modal-backdrop" onMouseDown={() => setShareDialog(null)}>
+          <section className="auth-modal share-modal" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
+            <header>
+              <div>
+                <h2 id="share-dialog-title">Share image</h2>
+                <p>{shareDialog.title}</p>
+              </div>
+              <button type="button" aria-label="Close share dialog" onClick={() => setShareDialog(null)}><X size={18} /></button>
+            </header>
+            <label>Shareable link
+              <input type="url" readOnly value={shareDialog.url} onFocus={(event) => event.currentTarget.select()} />
+            </label>
+            <div className="share-dialog-actions">
+              <button type="button" className="auth-submit" onClick={() => void copyPreparedShareLink()}><Link2 size={17} /> Copy link</button>
+              {typeof navigator.share === 'function' && <button type="button" className="auth-switch" onClick={() => void sharePreparedLink()}><Share2 size={17} /> Share…</button>}
+            </div>
+            <p className="share-dialog-note">Anyone with this link can view the image until you revoke access.</p>
           </section>
         </div>
       )}
