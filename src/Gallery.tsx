@@ -539,6 +539,7 @@ export default function Gallery() {
     document.body.style.overflow = 'hidden'
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (deleteTarget || shareDialog || signoutConfirmOpen || authOpen || collectionOpen || uploadOpen) return
       if (event.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return
       if (event.key === 'ArrowLeft' && selectedIndex > 0) setSelected(filtered[selectedIndex - 1])
       if (event.key === 'ArrowRight' && selectedIndex >= 0 && selectedIndex < filtered.length - 1) setSelected(filtered[selectedIndex + 1])
@@ -550,7 +551,7 @@ export default function Gallery() {
       window.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = previousOverflow
     }
-  }, [selected, selectedIndex, filtered])
+  }, [selected, selectedIndex, filtered, deleteTarget, shareDialog, signoutConfirmOpen, authOpen, collectionOpen, uploadOpen])
 
   async function addFiles(files: FileList | File[]): Promise<boolean> {
     const incomingFiles = Array.from(files)
