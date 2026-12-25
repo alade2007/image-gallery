@@ -1432,3 +1432,36 @@ button {
   color:#55596b;
   font-size:11px;
 }
+
+
+/* Authentication and collection dialogs share the same light modal surface. */
+.auth-modal {
+  padding:clamp(20px, 3vw, 28px);
+  border:1px solid #e7e9ef;
+  border-radius:17px;
+  background:#fff;
+  color:#272d3b;
+  box-shadow:0 24px 75px rgba(20,26,40,.2);
+}
+.auth-modal header { align-items:flex-start; margin-bottom:22px; }
+.auth-modal header h2 { margin:0 0 7px; color:#252b38; font-size:21px; font-weight:760; letter-spacing:-.035em; }
+.auth-modal header p { margin:0; color:#7e8797; font-size:12px; }
+.auth-modal header button {
+  width:36px;
+  height:36px;
+  display:grid;
+  flex:0 0 36px;
+  place-items:center;
+  border:1px solid #e8eaf0;
+  border-radius:10px;
+  background:#fff;
+  color:#778092;
+}
+.auth-modal header button:hover { background:#f6f7fa; color:#333b4a; }
+.collection-modal { width:min(460px, calc(100vw - 28px)); }
+.collection-modal form { gap:19px; }
+.collection-modal .auth-submit { width:100%; }
+@media (max-width:620px) {
+  .auth-modal { width:100%; max-height:calc(100dvh - 28px); border-radius:17px; }
+  .auth-modal header { margin-bottom:18px; }
+}
