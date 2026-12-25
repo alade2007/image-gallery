@@ -82,3 +82,53 @@ export async function loadLocalImages<T extends LocalImage>(): Promise<T[]> {
   localStorage.removeItem(LEGACY_KEY)
   return loadLocalImages<T>()
 }
+
+
+const THUMBNAIL_KEY_PREFIX = 'image-thumbnail:'
+
+export async function loadImageThumbnail(cacheKey: string): Promise<Blob | null> {
+  const cached = await run<Blob | undefined>('readonly', (store) => store.get(`${THUMBNAIL_KEY_PREFIX}${cacheKey}`))
+  return cached instanceof Blob ? cached : null
+}
+
+export async function saveImageThumbnail(cacheKey: string, thumbnail: Blob): Promise<void> {
+  await run('readwrite', (store) => store.put(thumbnail, `${THUMBNAIL_KEY_PREFIX}${cacheKey}`))
+}
+
+export async function deleteImageThumbnail(cacheKey: string): Promise<void> {
+  await run('readwrite', (store) => store.delete(`${THUMBNAIL_KEY_PREFIX}${cacheKey}`))
+}
+
+export async function clearCloudImageThumbnails(): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const openRequest = indexedDB.open(DB_NAME, 1)
+    openRequest.onerror = () => reject(openRequest.error ?? new Error('Could not open browser image storage.'))
+    openRequest.onsuccess = () => {
+      const database = openRequest.result
+      const transaction = database.transaction(STORE_NAME, 'readwrite')
+      const store = transaction.objectStore(STORE_NAME)
+      const keysRequest = store.getAllKeys()
+
+      keysRequest.onsuccess = () => {
+        for (const key of keysRequest.result) {
+          if (typeof key === 'string' && key.startsWith(`${THUMBNAIL_KEY_PREFIX}cloud:`)) {
+            store.delete(key)
+          }
+        }
+      }
+      keysRequest.onerror = () => transaction.abort()
+      transaction.oncomplete = () => {
+        database.close()
+        resolve()
+      }
+      transaction.onabort = () => {
+        database.close()
+        reject(transaction.error ?? keysRequest.error ?? new Error('Could not clear cloud image thumbnails.'))
+      }
+      transaction.onerror = () => {
+        database.close()
+        reject(transaction.error ?? new Error('Could not clear cloud image thumbnails.'))
+      }
+    }
+  })
+}
