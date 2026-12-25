@@ -670,8 +670,9 @@ export default function Gallery() {
       return null
     }
 
-    let updated = image
-    if (!image.metadataStripped) {
+    try {
+      let updated = image
+      if (!image.metadataStripped) {
       const { data: record, error: recordError } = await supabase
         .from('images')
         .select('storage_path,mime_type')
@@ -782,7 +783,15 @@ export default function Gallery() {
     shareUrl.search = ''
     shareUrl.hash = ''
     shareUrl.searchParams.set('share', token)
-    return shareUrl.toString()
+      if (!token) {
+        showToast('Could not create a valid share token.', 3000)
+        return null
+      }
+      return shareUrl.toString()
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not create the share link. Check your connection and try again.', 4000)
+      return null
+    }
   }
 
   async function shareImage(image: GalleryImage) {
