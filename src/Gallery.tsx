@@ -621,6 +621,7 @@ export default function Gallery() {
             metadataStripped: true,
           })
         }
+        await saveLocalImages([...additions, ...images.filter((image) => !image.cloud)])
         setImages((current) => [...additions, ...current])
         setUploadProgress(100)
         setUploadStatus('Saved on this device')
@@ -1331,9 +1332,9 @@ export default function Gallery() {
         ) : filtered.length === 0 ? (
           <section className="empty-state">
             <div className="empty-icon"><ImagePlus size={28} /></div>
-            <h2>{!isCloudConfigured ? 'Connect your cloud gallery' : !user ? 'Sign in to your cloud gallery' : 'Your cloud gallery is ready'}</h2>
-            <p>{!isCloudConfigured ? 'Configure Supabase to save images online and access them across devices.' : !user ? 'Sign in to upload and sync images across your devices.' : 'Upload images to keep them in your private cloud gallery.'}</p>
-            <button className="upload-button" onClick={openUpload}><Upload size={17} /> {user ? 'Upload your first image' : 'Continue to cloud upload'}</button>
+            <h2>{user ? 'Your cloud gallery is ready' : 'Your gallery starts here'}</h2>
+            <p>{user ? 'Upload images to keep them in your private cloud library.' : 'Add images to this browser for free. Sign in whenever you want to sync across devices.'}</p>
+            <button className="upload-button" onClick={openUpload}><Upload size={17} /> {user ? 'Upload your first image' : 'Add your first images'}</button>
           </section>
         ) : (
           <section className="gallery-grid">
@@ -1353,7 +1354,7 @@ export default function Gallery() {
       {uploadOpen && (
         <div className="modal-backdrop" onMouseDown={() => setUploadOpen(false)}>
           <section className="upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-title" onMouseDown={(event) => event.stopPropagation()}>
-            <header><div><h2 id="upload-title">Upload to cloud</h2><p>Your private images sync across your devices.</p></div><button type="button" aria-label="Close upload dialog" disabled={uploading} onClick={() => setUploadOpen(false)}><X size={18} /></button></header>
+            <header><div><h2 id="upload-title">{user ? 'Upload to cloud' : 'Add images to your gallery'}</h2><p>{user ? 'Your private images sync across your devices.' : 'Images are stored only in this browser. Sign in to sync them across devices.'}</p></div><button type="button" aria-label="Close upload dialog" disabled={uploading} onClick={() => setUploadOpen(false)}><X size={18} /></button></header>
             <div
               role="button"
               tabIndex={uploading ? -1 : 0}
@@ -1385,7 +1386,7 @@ export default function Gallery() {
                   <strong>Drop images here</strong>
                   <span>or click to browse</span>
                   <span className="upload-hint">JPEG, PNG, or WebP · embedded location and camera data removed</span>
-                  <span className="upload-hint">Images up to 50 MB per file</span><span className="upload-hint">Stored in your private cloud library</span>
+                  <span className="upload-hint">Images up to 50 MB per file</span><span className="upload-hint">{user ? 'Stored in your private cloud library' : 'Stored privately in this browser'}</span>
                 </>
               )}
             </div>
