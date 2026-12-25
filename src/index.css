@@ -109,3 +109,15 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+
+/* App viewport reset: let the gallery own the full available canvas */
+#root {
+  width: 100%;
+  max-width: none;
+  min-height: 100svh;
+  margin: 0;
+  border: 0;
+  text-align: left;
+}
+html, body, #root { min-width: 320px; }
+body { min-height: 100svh; }

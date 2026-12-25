@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
-import { CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw, Maximize2, Minimize2 } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Info, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw, Maximize2, Minimize2 } from 'lucide-react'
 import './Gallery.css'
 import { supabase, isCloudConfigured } from './lib/supabase'
 import { loadLocalImages, saveLocalImages } from './lib/localImages'
@@ -26,6 +26,30 @@ type GalleryImage = {
 const URL_LIFETIME_SECONDS = 60 * 60
 const URL_REFRESH_MS = 50 * 60 * 1000
 const LOCAL_COLLECTIONS_KEY = 'luma.gallery.local-collections'
+
+async function copyTextToClipboard(value: string): Promise<void> {
+  if (navigator.clipboard?.writeText && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(value)
+      return
+    } catch {
+      // Fall through to the legacy copy method for browsers that deny clipboard access.
+    }
+  }
+
+  const textarea = document.createElement('textarea')
+  textarea.value = value
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  textarea.style.pointerEvents = 'none'
+  document.body.append(textarea)
+  textarea.select()
+  textarea.setSelectionRange(0, textarea.value.length)
+  const copied = document.execCommand('copy')
+  textarea.remove()
+  if (!copied) throw new Error('Your browser blocked clipboard access. Copy the link from the address bar instead.')
+}
 
 function buildUserStoragePath(userId: string, extension: string): string {
   const safeExtension = extension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg'
@@ -120,12 +144,20 @@ export default function Gallery() {
   const [collectionOpen, setCollectionOpen] = useState(false)
   const [collectionName, setCollectionName] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<GalleryImage | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
-  const [previewDimensions, setPreviewDimensions] = useState<{ width: number; height: number } | null>(null)
+  const [shareDialog, setShareDialog] = useState<{ url: string; title: string } | null>(null)
+  const [copyFeedback, setCopyFeedback] = useState<{ imageId: string; url: string } | null>(null)
+  const [previewDimensions, setPreviewDimensions] = useState<{ imageId: string; width: number; height: number } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const lightboxRef = useRef<HTMLElement>(null)
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const toastTimer = useRef<number | undefined>(undefined)
+
+  const closeAuthModal = () => {
+    setAuthOpen(false)
+    setAuthPasswordVisible(false)
+  }
 
   const showToast = useCallback((message: string, duration = 3000) => {
     window.clearTimeout(toastTimer.current)
@@ -136,8 +168,38 @@ export default function Gallery() {
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
 
   useEffect(() => {
-    if (!authOpen) setAuthPasswordVisible(false)
-  }, [authOpen])
+    if (!copyFeedback) return
+    const timer = window.setTimeout(() => setCopyFeedback(null), 3600)
+    return () => window.clearTimeout(timer)
+  }, [copyFeedback])
+
+
+  useEffect(() => {
+    const closeTopmostLayer = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (deleteTarget) {
+        if (!deleting) setDeleteTarget(null)
+      } else if (shareDialog) {
+        setShareDialog(null)
+      } else if (signoutConfirmOpen) {
+        if (!signingOut) setSignoutConfirmOpen(false)
+      } else if (authOpen) {
+        if (!authBusy) setAuthOpen(false)
+      } else if (collectionOpen) {
+        setCollectionOpen(false)
+      } else if (uploadOpen) {
+        if (!uploading) setUploadOpen(false)
+      } else if (selected) {
+        setSelected(null)
+      } else {
+        return
+      }
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', closeTopmostLayer)
+    return () => window.removeEventListener('keydown', closeTopmostLayer)
+  }, [deleteTarget, deleting, shareDialog, signoutConfirmOpen, signingOut, authOpen, authBusy, collectionOpen, uploadOpen, uploading, selected])
+
 
   useEffect(() => {
     let cancelled = false
@@ -460,7 +522,22 @@ export default function Gallery() {
 
   const selectedIndex = selected ? filtered.findIndex((image) => image.id === selected.id) : -1
 
-  useEffect(() => setPreviewDimensions(null), [selected?.id])
+  const toggleFavorite = useCallback(async (id: string) => {
+    const target = images.find((image) => image.id === id)
+    if (!target) return
+    const nextFavorite = !target.favorite
+
+    if (supabase && user && target.owned) {
+      const { error } = await supabase.from('images').update({ favorite: nextFavorite }).eq('id', id).eq('user_id', user.id)
+      if (error) {
+        showToast(error.message, 3000)
+        return
+      }
+    }
+
+    setImages((current) => current.map((image) => image.id === id ? { ...image, favorite: nextFavorite } : image))
+    setSelected((current) => current?.id === id ? { ...current, favorite: nextFavorite } : current)
+  }, [images, user, showToast])
 
   useEffect(() => {
     const syncFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement))
@@ -475,10 +552,7 @@ export default function Gallery() {
     document.body.style.overflow = 'hidden'
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setSelected(null)
-        return
-      }
+      if (deleteTarget || shareDialog || signoutConfirmOpen || authOpen || collectionOpen || uploadOpen) return
       if (event.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return
       if (event.key === 'ArrowLeft' && selectedIndex > 0) setSelected(filtered[selectedIndex - 1])
       if (event.key === 'ArrowRight' && selectedIndex >= 0 && selectedIndex < filtered.length - 1) setSelected(filtered[selectedIndex + 1])
@@ -490,11 +564,18 @@ export default function Gallery() {
       window.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = previousOverflow
     }
-  }, [selected, selectedIndex, filtered])
+  }, [selected, selectedIndex, filtered, deleteTarget, shareDialog, signoutConfirmOpen, authOpen, collectionOpen, uploadOpen, toggleFavorite])
 
   async function addFiles(files: FileList | File[]): Promise<boolean> {
-    const selectedFiles = Array.from(files).filter((file) => file.type.startsWith('image/'))
-    if (!selectedFiles.length) return false
+    const incomingFiles = Array.from(files)
+    const selectedFiles = incomingFiles.filter((file) => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+    if (!selectedFiles.length) {
+      showToast('Choose JPEG, PNG, or WebP images to upload.', 3500)
+      return false
+    }
+    if (selectedFiles.length !== incomingFiles.length) {
+      showToast('Some files were skipped. Only JPEG, PNG, and WebP images are supported.', 3500)
+    }
     if (!isCloudConfigured || !supabase) {
       showToast('Cloud uploads are unavailable. Configure Supabase to save images online.', 4500)
       return false
@@ -506,13 +587,13 @@ export default function Gallery() {
     }
 
     const client = supabase
-    const rawLimit = 15
+    const rawLimit = 50
     if (selectedFiles.some((file) => file.size > rawLimit * 1024 * 1024)) {
       showToast(`Choose files smaller than ${rawLimit} MB before metadata cleanup.`, 3500)
       return false
     }
-    if (selectedFiles.length > 12) {
-      showToast('Upload up to 12 images at a time.', 3000)
+    if (selectedFiles.length > 20) {
+      showToast('Upload up to 20 images at a time.', 3000)
       return false
     }
     const uploadCollection = !['All images', 'Favorites'].includes(collection) ? collection : 'Unsorted'
@@ -539,7 +620,7 @@ export default function Gallery() {
           currentStage = `Uploading image ${index + 1} of ${preparedFiles.length} to your cloud gallery`
           setUploadStatus(currentStage)
           const file = preparedFiles[index]
-          if (file.size > 10 * 1024 * 1024) throw new Error('Please choose images smaller than 10 MB.')
+          if (file.size > 50 * 1024 * 1024) throw new Error('The processed image exceeds the 50 MB upload limit. Try a smaller image.')
 
           const id = crypto.randomUUID()
           const extension = file.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg'
@@ -666,8 +747,9 @@ export default function Gallery() {
       return null
     }
 
-    let updated = image
-    if (!image.metadataStripped) {
+    try {
+      let updated = image
+      if (!image.metadataStripped) {
       const { data: record, error: recordError } = await supabase
         .from('images')
         .select('storage_path,mime_type')
@@ -774,21 +856,52 @@ export default function Gallery() {
       setSelected((current) => current?.id === image.id ? updated : current)
     }
 
-    return `${window.location.origin}${window.location.pathname}?share=${token}`
+    if (!token) {
+      showToast('Could not create a valid share token.', 3000)
+      return null
+    }
+
+    const shareUrl = new URL(window.location.href)
+    shareUrl.search = ''
+    shareUrl.hash = ''
+    shareUrl.searchParams.set('share', token)
+    return shareUrl.toString()
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not create the share link. Check your connection and try again.', 4000)
+      return null
+    }
   }
 
   async function shareImage(image: GalleryImage) {
     const url = await createShareLink(image)
-    if (!url) return
+    if (url) setShareDialog({ url, title: image.name })
+  }
+
+  async function sharePreparedLink() {
+    if (!shareDialog) return
+    if (typeof navigator.share !== 'function') {
+      showToast('Your browser does not support the share sheet. Use Copy link instead.', 3500)
+      return
+    }
 
     try {
-      if (navigator.share) await navigator.share({ title: image.name, url })
-      else {
-        await navigator.clipboard.writeText(url)
-        showToast('Share link copied', 2600)
-      }
-    } catch {
-      // Native share sheets can be dismissed without an error requiring action.
+      await navigator.share({ title: shareDialog.title, text: `View ${shareDialog.title}`, url: shareDialog.url })
+      setShareDialog(null)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      showToast('The share sheet could not be opened. You can still copy the link.', 3500)
+    }
+  }
+
+  async function copyPreparedShareLink() {
+    if (!shareDialog) return
+    try {
+      await copyTextToClipboard(shareDialog.url)
+      setCopyFeedback({ imageId: selected?.id ?? '', url: shareDialog.url })
+      setShareDialog(null)
+      showToast('Image link copied successfully.', 2800)
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not copy the image link.', 4500)
     }
   }
 
@@ -808,18 +921,12 @@ export default function Gallery() {
     const updated = { ...image, isPublic: false, shareToken: null }
     setImages((current) => current.map((item) => item.id === image.id ? updated : item))
     setSelected(updated)
-    showToast('Share link revoked. Previously opened image URLs may remain valid for up to one minute.', 4500)
+    showToast('Share link revoked. Previously issued image URLs may remain valid for up to one hour.', 4500)
   }
 
   async function copyShareLink(image: GalleryImage) {
     const url = await createShareLink(image)
-    if (!url) return
-    try {
-      await navigator.clipboard.writeText(url)
-      showToast('Share link copied', 2600)
-    } catch {
-      showToast('Clipboard access is unavailable in this browser.', 3000)
-    }
+    if (url) setShareDialog({ url, title: image.name })
   }
 
   function deleteImage(id: string) {
@@ -828,6 +935,7 @@ export default function Gallery() {
   }
 
   async function confirmDelete(id: string) {
+    if (deleting) return
     const image = images.find((item) => item.id === id)
     if (!image) {
       setDeleteTarget(null)
@@ -840,54 +948,54 @@ export default function Gallery() {
       return
     }
 
-    if (supabase && user) {
-      const { data, error: lookupError } = await supabase
-        .from('images')
-        .select('storage_path')
-        .eq('id', id)
-        .eq('user_id', user.id)
-        .maybeSingle()
-      if (lookupError) {
-        showToast(lookupError.message, 3000)
-        return
-      }
+    setDeleting(true)
+    try {
+      if (image.owned && supabase && user) {
+        const { data, error: lookupError } = await supabase
+          .from('images')
+          .select('storage_path')
+          .eq('id', id)
+          .eq('user_id', user.id)
+          .maybeSingle()
 
-      if (data?.storage_path) {
-        const { error } = await supabase.storage.from('gallery-images').remove([data.storage_path])
-        if (error) {
-          showToast(error.message, 3000)
+        if (lookupError) throw lookupError
+        if (!data?.storage_path) throw new Error('This image could not be found in your cloud library. Refresh and try again.')
+
+        // Remove the database record first so a failed storage cleanup cannot leave
+        // a visible gallery item pointing to a file that has already been deleted.
+        const { error: deleteError } = await supabase
+          .from('images')
+          .delete()
+          .eq('id', id)
+          .eq('user_id', user.id)
+        if (deleteError) throw deleteError
+
+        const { error: storageError } = await supabase.storage
+          .from('gallery-images')
+          .remove([data.storage_path])
+
+        setImages((current) => current.filter((item) => item.id !== id))
+        setDeleteTarget(null)
+        setSelected((current) => current?.id === id ? null : current)
+        if (storageError) {
+          showToast('Image removed from your gallery, but its stored file could not be cleaned up. Contact support if storage usage does not update.', 6500)
           return
         }
+      } else {
+        setImages((current) => current.filter((item) => item.id !== id))
+        setDeleteTarget(null)
+        setSelected((current) => current?.id === id ? null : current)
       }
-      const { error } = await supabase.from('images').delete().eq('id', id).eq('user_id', user.id)
-      if (error) {
-        showToast(error.message, 3000)
-        return
-      }
-    }
 
-    setImages((current) => current.filter((image) => image.id !== id))
-    setDeleteTarget(null)
-    setSelected(null)
-    showToast('Image deleted', 2400)
+      showToast('Image deleted successfully.', 2600)
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not delete this image. Please try again.', 4500)
+    } finally {
+      setDeleting(false)
+    }
   }
 
-  async function toggleFavorite(id: string) {
-    const target = images.find((image) => image.id === id)
-    if (!target) return
-    const nextFavorite = !target.favorite
 
-    if (supabase && user && target.owned) {
-      const { error } = await supabase.from('images').update({ favorite: nextFavorite }).eq('id', id).eq('user_id', user.id)
-      if (error) {
-        showToast(error.message, 3000)
-        return
-      }
-    }
-
-    setImages((current) => current.map((image) => image.id === id ? { ...image, favorite: nextFavorite } : image))
-    setSelected((current) => current?.id === id ? { ...current, favorite: nextFavorite } : current)
-  }
 
   async function moveImageToCollection(image: GalleryImage, nextCollection: string) {
     if (image.collection === nextCollection) return
@@ -1191,8 +1299,8 @@ export default function Gallery() {
 
       {uploadOpen && (
         <div className="modal-backdrop" onMouseDown={() => setUploadOpen(false)}>
-          <section className="upload-modal" onMouseDown={(event) => event.stopPropagation()}>
-            <header><div><h2>Upload to cloud</h2><p>Your private images sync across your devices.</p></div><button onClick={() => setUploadOpen(false)}><X size={18} /></button></header>
+          <section className="upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-title" onMouseDown={(event) => event.stopPropagation()}>
+            <header><div><h2 id="upload-title">Upload to cloud</h2><p>Your private images sync across your devices.</p></div><button type="button" aria-label="Close upload dialog" disabled={uploading} onClick={() => setUploadOpen(false)}><X size={18} /></button></header>
             <div
               role="button"
               tabIndex={uploading ? -1 : 0}
@@ -1224,21 +1332,21 @@ export default function Gallery() {
                   <strong>Drop images here</strong>
                   <span>or click to browse</span>
                   <span className="upload-hint">JPEG, PNG, or WebP · embedded location and camera data removed</span>
-                  <span className="upload-hint">Up to 15 MB selected · stored in your private cloud library</span>
+                  <span className="upload-hint">Images up to 50 MB per file</span><span className="upload-hint">Stored in your private cloud library</span>
                 </>
               )}
             </div>
             {uploadError && <p className="upload-error" role="alert">{uploadError}</p>}
-            <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(event) => event.target.files && void addFiles(event.target.files)} />
+            <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(event) => { const files = event.currentTarget.files; if (files) void addFiles(files); event.currentTarget.value = '' }} />
           </section>
         </div>
       )}
 
       {collectionOpen && (
         <div className="modal-backdrop" onMouseDown={() => setCollectionOpen(false)}>
-          <section className="auth-modal collection-modal" onMouseDown={(event) => event.stopPropagation()}>
+          <section className="auth-modal collection-modal" role="dialog" aria-modal="true" aria-labelledby="collection-title" onMouseDown={(event) => event.stopPropagation()}>
             <header>
-              <div><h2>New collection</h2><p>Organize future uploads into a named group.</p></div>
+              <div><h2 id="collection-title">New collection</h2><p>Organize future uploads into a named group.</p></div>
               <button aria-label="Close" onClick={() => setCollectionOpen(false)}><X size={18} /></button>
             </header>
             <form onSubmit={createCollection}>
@@ -1250,63 +1358,61 @@ export default function Gallery() {
       )}
 
       {selected && (
-        <div className="lightbox-backdrop" onMouseDown={() => setSelected(null)} onTouchStart={(event) => {
-            event.currentTarget.dataset.touchStartX = String(event.touches[0]?.clientX ?? 0)
-          }}
-          onTouchEnd={(event) => {
-            const startX = Number(event.currentTarget.dataset.touchStartX ?? 0)
-            const endX = event.changedTouches[0]?.clientX ?? startX
-            const distance = endX - startX
-            if (Math.abs(distance) < 55) return
-            if (distance < 0 && selectedIndex >= 0 && selectedIndex < filtered.length - 1) navigatePreview(1)
-            if (distance > 0 && selectedIndex > 0) navigatePreview(-1)
-          }}
-        >
-          <section ref={lightboxRef} className="lightbox" role="dialog" aria-modal="true" aria-label={`Preview ${selected.name}`} onMouseDown={(event) => event.stopPropagation()}>
-            <header className="lightbox-toolbar">
-              <div className="lightbox-heading">
-                <span className="lightbox-position">{selectedIndex >= 0 ? `${selectedIndex + 1} / ${filtered.length}` : 'Shared image'}</span>
-                <strong title={selected.name}>{selected.name}</strong>
-              </div>
-              <div className="lightbox-toolbar-actions">
-                <button className="viewer-icon-button" aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={() => void toggleFullscreen()}>{isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>
-                <button className="lightbox-close" aria-label="Close preview" title="Close preview" onClick={() => setSelected(null)}><X size={20} /></button>
-              </div>
+        <div className="lightbox-backdrop premium-lightbox-backdrop" onMouseDown={() => setSelected(null)} onTouchStart={(event) => { event.currentTarget.dataset.touchStartX = String(event.touches[0]?.clientX ?? 0) }} onTouchEnd={(event) => {
+          const startX = Number(event.currentTarget.dataset.touchStartX ?? 0)
+          const distance = (event.changedTouches[0]?.clientX ?? startX) - startX
+          if (Math.abs(distance) > 55) navigatePreview(distance < 0 ? 1 : -1)
+        }}>
+          <section ref={lightboxRef} className="lightbox premium-viewer" role="dialog" aria-modal="true" aria-label={`Preview ${selected.name}`} onMouseDown={(event) => event.stopPropagation()}>
+            <header className="viewer-topbar">
+              <div className="viewer-brand"><span className="viewer-brand-mark"><Grid2X2 size={16}/></span><span className="viewer-brand-copy"><strong>Luma</strong><small>IMAGE PREVIEW</small></span></div>
+              <div className="viewer-file-heading"><strong title={selected.name}>{selected.name}</strong><span>{selectedIndex >= 0 ? `Image ${selectedIndex + 1} of ${filtered.length}` : 'Shared image'}</span></div>
+              <div className="viewer-top-actions">{selected.owned && selected.isPublic && <span className="viewer-share-status"><i/> Public link active</span>}<button className="viewer-icon-button" aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={() => void toggleFullscreen()}>{isFullscreen ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}</button><button className="viewer-icon-button" aria-label="Close preview" title="Close preview (Esc)" onClick={() => setSelected(null)}><X size={19}/></button></div>
             </header>
-            <div className="preview-stage">
-              {selectedIndex > 0 && <button className="viewer-nav viewer-prev" aria-label="Previous image" title="Previous image" onClick={() => navigatePreview(-1)}><ChevronLeft size={22} /></button>}
-              {selectedIndex >= 0 && selectedIndex < filtered.length - 1 && <button className="viewer-nav viewer-next" aria-label="Next image" title="Next image" onClick={() => navigatePreview(1)}><ChevronRight size={22} /></button>}
-              <PreviewImage key={`${selected.id}-${selected.url}`} image={selected} onRetry={() => refreshPreview(selected)} onDimensions={(width, height) => {
-                if (width && height) setPreviewDimensions({ width, height })
-              }} />
-            </div>
-            <div className="lightbox-details">
-              <div className="lightbox-meta"><h2>{selected.name}</h2><p>{previewDimensions ? `${previewDimensions.width} × ${previewDimensions.height} · ` : ''}{selected.size ? `${Math.round(selected.size / 1024)} KB · ` : ''}{selected.createdAt ? new Date(selected.createdAt).toLocaleDateString() : 'Stored on this device'}</p></div>
-              {(selected.owned || !selected.cloud) && (
-                <label className="collection-picker" aria-label="Move to collection">
-                  <span>Collection</span>
-                  <select value={selected.collection} onChange={(event) => void moveImageToCollection(selected, event.target.value)}>
-                    {[...new Set(['Unsorted', ...(user ? cloudCollections : localCollections), ...images.map((image) => image.collection)])].map((name) => <option key={name} value={name}>{name}</option>)}
-                  </select>
-                </label>
+            <div className="preview-stage premium-preview-stage">
+              {selectedIndex > 0 && <button className="viewer-nav viewer-prev" aria-label="Previous image" onClick={() => navigatePreview(-1)}><ChevronLeft size={21}/></button>}
+              <PreviewImage key={`${selected.id}-${selected.url}`} image={selected} onRetry={() => refreshPreview(selected)} onDimensions={(width,height) => { if(width && height) setPreviewDimensions({imageId: selected.id, width, height}) }}/>
+              {copyFeedback && selected?.id === copyFeedback.imageId && (
+                <div className="preview-copy-confirmation" role="status" aria-live="polite">
+                  <span className="preview-copy-confirmation-icon"><CheckCircle2 size={19}/></span>
+                  <span className="preview-copy-confirmation-copy"><strong>Link copied</strong><small>{copyFeedback.url}</small></span>
+                  <button type="button" aria-label="Dismiss copied link confirmation" onClick={() => setCopyFeedback(null)}><X size={16}/></button>
+                </div>
               )}
-              <div className="detail-actions">
-                <button aria-label="Download image" title="Download image" onClick={() => void downloadImage(selected)}><Download size={17} /><span>Download</span></button>
-                {(selected.owned || !selected.cloud) && <button aria-label={selected.favorite ? 'Remove from favorites' : 'Add to favorites'} title={selected.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void toggleFavorite(selected.id)} className={selected.favorite ? 'active' : ''}><Heart size={17} fill={selected.favorite ? 'currentColor' : 'none'} /><span>Favorite</span></button>}
-                {!selected.cloud && <button aria-label="Save this image to cloud" title="Save this image to cloud" onClick={() => void syncLocalImageToCloud(selected)}><Upload size={17} /><span>Save to cloud</span></button>}
-                {selected.owned && <button aria-label="Share image" title="Share image" onClick={() => void shareImage(selected)}><Share2 size={17} /><span>Share</span></button>}
-                {selected.owned && <button aria-label="Copy share link" title="Copy share link" onClick={() => void copyShareLink(selected)}><Link2 size={17} /><span>Copy link</span></button>}
-                {selected.owned && selected.isPublic && <button className="revoke-share" aria-label="Revoke share link" title="Revoke share link" onClick={() => void revokeShare(selected)}><X size={17} /><span>Revoke</span></button>}
-                {(selected.owned || !selected.cloud) && <button className="delete" aria-label="Delete image" title="Delete image" onClick={() => void deleteImage(selected.id)}><Trash2 size={17} /><span>Delete</span></button>}
-              </div>
+              {selectedIndex >= 0 && selectedIndex < filtered.length - 1 && <button className="viewer-nav viewer-next" aria-label="Next image" onClick={() => navigatePreview(1)}><ChevronRight size={21}/></button>}
             </div>
+            <footer className="viewer-inspector">
+              <div className="viewer-image-info"><div className="viewer-image-icon"><ImagePlus size={18}/></div><div className="viewer-image-copy"><strong title={selected.name}>{selected.name}</strong><span>{previewDimensions?.imageId === selected.id ? `${previewDimensions.width} × ${previewDimensions.height} · ` : ''}{selected.size ? `${Math.round(selected.size / 1024)} KB` : 'Image'}</span></div></div>
+              {(selected.owned || !selected.cloud) && <label className="viewer-collection-control"><span>COLLECTION</span><select value={selected.collection} onChange={(event) => void moveImageToCollection(selected,event.target.value)}>{[...new Set(['Unsorted',...(user ? cloudCollections : localCollections),...images.map((image) => image.collection)])].map((name) => <option key={name} value={name}>{name}</option>)}</select></label>}
+              <div className="viewer-action-group" aria-label="Image actions">
+                <button className="viewer-action" onClick={() => void downloadImage(selected)} title="Download original"><Download size={17}/><span>Download</span></button>
+                {(selected.owned || !selected.cloud) && <button className={`viewer-action ${selected.favorite ? 'is-favorite' : ''}`} onClick={() => void toggleFavorite(selected.id)} aria-pressed={selected.favorite}><Heart size={17} fill={selected.favorite ? 'currentColor' : 'none'}/><span>Favorite</span></button>}
+                {!selected.cloud && <button className="viewer-action" onClick={() => void syncLocalImageToCloud(selected)}><Upload size={17}/><span>Save to cloud</span></button>}
+                {selected.owned && <button className="viewer-action viewer-action-primary" onClick={() => void shareImage(selected)}><Share2 size={17}/><span>Share</span></button>}
+                {selected.owned && <button className="viewer-action" onClick={() => void copyShareLink(selected)}><Link2 size={17}/><span>Copy link</span></button>}
+                {selected.owned && selected.isPublic && <button className="viewer-action viewer-action-danger" onClick={() => void revokeShare(selected)}><X size={17}/><span>Revoke</span></button>}
+                {(selected.owned || !selected.cloud) && <button className="viewer-action viewer-action-delete" onClick={() => void deleteImage(selected.id)}><Trash2 size={17}/><span>Delete</span></button>}
+              </div>
+            </footer>
+          </section>
+        </div>
+      )}
+
+      {shareDialog && (
+        <div className="modal-backdrop premium-share-backdrop" onMouseDown={() => setShareDialog(null)}>
+          <section className="share-modal premium-share-modal" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="share-modal-topline"><span className="share-modal-icon"><Share2 size={19} /></span><button type="button" className="viewer-icon-button share-close" aria-label="Close share dialog" onClick={() => setShareDialog(null)}><X size={18} /></button></div>
+            <div className="share-modal-heading"><span>SHARE YOUR IMAGE</span><h2 id="share-dialog-title">A link worth sharing.</h2><p>Anyone with this link can view the image. Your original stays in your private library.</p></div>
+            <div className="share-link-card"><label htmlFor="shareable-image-url">YOUR SHARE LINK</label><div className="share-link-field"><input id="shareable-image-url" type="url" readOnly value={shareDialog.url} onFocus={(event) => event.currentTarget.select()} /><button type="button" onClick={() => void copyPreparedShareLink()}><Link2 size={16} /> Copy</button></div></div>
+            <div className="share-modal-actions"><button type="button" className="share-primary-action" onClick={() => void copyPreparedShareLink()}><Link2 size={17} /> Copy link</button>{typeof navigator.share === 'function' && <button type="button" className="share-secondary-action" onClick={() => void sharePreparedLink()}><Share2 size={17} /> Share with…</button>}</div>
+            <div className="share-privacy-note"><CheckCircle2 size={16} /><span>Revoke access at any time from the image actions.</span></div>
           </section>
         </div>
       )}
 
       {toast && (
         <div className="toast" role="status">
-          <CheckCircle2 size={17} />
+          <Info size={17} />
           <span>{toast}</span>
         </div>
       )}
@@ -1329,14 +1435,14 @@ export default function Gallery() {
       )}
 
       {authOpen && (
-        <div className="modal-backdrop" onMouseDown={() => setAuthOpen(false)}>
-          <section className="auth-modal" onMouseDown={(event) => event.stopPropagation()}>
+        <div className="modal-backdrop" onMouseDown={closeAuthModal}>
+          <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onMouseDown={(event) => event.stopPropagation()}>
             <header>
               <div>
-                <h2>{authMode === 'signup' ? 'Create account' : 'Welcome back'}</h2>
+                <h2 id="auth-title">{authMode === 'signup' ? 'Create account' : 'Welcome back'}</h2>
                 <p>Sign in to upload and sync images across devices.</p>
               </div>
-              <button aria-label="Close" onClick={() => setAuthOpen(false)}><X size={18} /></button>
+              <button aria-label="Close" onClick={closeAuthModal}><X size={18} /></button>
             </header>
             <form onSubmit={(event) => void submitAuth(event)}>
               <label>Email<input type="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} required autoComplete="email" /></label>
@@ -1376,14 +1482,33 @@ export default function Gallery() {
       )}
 
       {deleteTarget && (
-        <div className="modal-backdrop" onMouseDown={() => setDeleteTarget(null)}>
-          <section className="signout-modal delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-description" onMouseDown={(event) => event.stopPropagation()}>
-            <div className="signout-icon delete-confirm-icon"><Trash2 size={20} /></div>
-            <h2 id="delete-title">Delete “{deleteTarget.name}”?</h2>
-            <p id="delete-description">This permanently removes the image from your gallery and cloud storage. This action cannot be undone.</p>
-            <div className="signout-actions">
-              <button className="signout-cancel" onClick={() => setDeleteTarget(null)}>Cancel</button>
-              <button className="signout-confirm delete-confirm" onClick={() => void confirmDelete(deleteTarget.id)}><Trash2 size={17} />Delete image</button>
+        <div className="modal-backdrop delete-confirm-backdrop" onMouseDown={() => { if (!deleting) setDeleteTarget(null) }}>
+          <section className="delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-description" aria-busy={deleting} onMouseDown={(event) => event.stopPropagation()}>
+            <div className="delete-dialog-top">
+              <span className="delete-dialog-icon"><Trash2 size={20} /></span>
+              <button type="button" className="delete-dialog-close" aria-label="Close delete confirmation" disabled={deleting} onClick={() => setDeleteTarget(null)}><X size={18} /></button>
+            </div>
+            <div className="delete-dialog-heading">
+              <span className="delete-eyebrow">PERMANENT ACTION</span>
+              <h2 id="delete-title">Delete this image?</h2>
+              <p id="delete-description">You are about to remove this image from your {deleteTarget.owned ? 'cloud gallery and storage' : 'device gallery'}. This action cannot be undone.</p>
+            </div>
+            <div className="delete-file-card">
+              <div className="delete-file-thumb">
+                {deleteTarget.url ? <img src={deleteTarget.url} alt="" /> : <ImageOff size={22} />}
+              </div>
+              <div className="delete-file-details">
+                <strong title={deleteTarget.name}>{deleteTarget.name}</strong>
+                <span>{deleteTarget.type || 'Image'}{deleteTarget.size ? ` · ${deleteTarget.size >= 1024 * 1024 ? `${(deleteTarget.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(deleteTarget.size / 1024))} KB`}` : ''}</span>
+                <small>{deleteTarget.owned ? 'Cloud image · permanently deleted' : 'Stored on this device'}</small>
+              </div>
+            </div>
+            <div className="delete-warning"><span><Trash2 size={15}/></span><p>Deleting this image cannot be reversed. Make sure you no longer need it.</p></div>
+            <div className="delete-dialog-actions">
+              <button type="button" className="delete-cancel-button" disabled={deleting} onClick={() => setDeleteTarget(null)}>Keep image</button>
+              <button type="button" className="delete-confirm-button" disabled={deleting} onClick={() => void confirmDelete(deleteTarget.id)}>
+                {deleting ? <><LoaderCircle className="spin" size={17}/> Deleting…</> : <><Trash2 size={17}/> Delete permanently</>}
+              </button>
             </div>
           </section>
         </div>
@@ -1419,7 +1544,7 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
     >
       {!loaded && !failed && <div className="image-skeleton" aria-label="Loading image"><div className="skeleton-shimmer" /></div>}
       {failed ? (
-        <div className="image-load-error"><ImageOff size={20} /><span>Image unavailable</span><small>Storage file missing</small></div>
+        <div className="image-load-error"><ImageOff size={20} /><span>Image unavailable</span><small>Open the preview to retry loading</small></div>
       ) : (
         <img
           src={image.url}
@@ -1449,6 +1574,14 @@ function PreviewImage({ image, onRetry, onDimensions }: { image: GalleryImage; o
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const failed = failedUrl === image.url
   const [retrying, setRetrying] = useState(false)
+  const frameRef = useRef<HTMLDivElement>(null)
+  const imageRef = useRef<HTMLImageElement>(null)
+
+  function updateZoom(nextZoom: number) {
+    const boundedZoom = Math.min(3, Math.max(1, Math.round(nextZoom * 4) / 4))
+    setZoom(boundedZoom)
+    if (boundedZoom === 1) setPan({ x: 0, y: 0 })
+  }
 
   async function retryImage() {
     setRetrying(true)
@@ -1458,23 +1591,34 @@ function PreviewImage({ image, onRetry, onDimensions }: { image: GalleryImage; o
   }
 
   return (
-    <div className="preview-frame" onWheel={(event) => {
+    <div ref={frameRef} className={`preview-frame ${zoom > 1 ? 'is-zoomed' : ''}`} onWheel={(event) => {
       if (!loaded || failed) return
       event.preventDefault()
-      setZoom((current) => Math.min(3, Math.max(1, current + (event.deltaY < 0 ? 0.25 : -0.25))))
+      updateZoom(zoom + (event.deltaY < 0 ? 0.25 : -0.25))
     }} onPointerDown={(event) => {
-      if (zoom <= 1) return
+      if (zoom <= 1 || (event.target instanceof HTMLElement && event.target.closest('.preview-zoom-controls'))) return
       dragStart.current = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y }
       event.currentTarget.setPointerCapture(event.pointerId)
     }} onPointerMove={(event) => {
-      if (!dragStart.current) return
-      setPan({ x: dragStart.current.panX + event.clientX - dragStart.current.x, y: dragStart.current.panY + event.clientY - dragStart.current.y })
-    }} onPointerUp={() => { dragStart.current = null }} onPointerCancel={() => { dragStart.current = null }}>
+      if (!dragStart.current || !frameRef.current) return
+      const frameWidth = frameRef.current.clientWidth
+      const frameHeight = frameRef.current.clientHeight
+      const image = imageRef.current
+      const fitScale = image ? Math.min(frameWidth / image.naturalWidth, frameHeight / image.naturalHeight) : 1
+      const renderedWidth = image ? image.naturalWidth * fitScale : frameWidth
+      const renderedHeight = image ? image.naturalHeight * fitScale : frameHeight
+      const maxX = Math.max(0, (renderedWidth * zoom - frameWidth) / 2)
+      const maxY = Math.max(0, (renderedHeight * zoom - frameHeight) / 2)
+      const nextX = dragStart.current.panX + event.clientX - dragStart.current.x
+      const nextY = dragStart.current.panY + event.clientY - dragStart.current.y
+      setPan({ x: Math.min(maxX, Math.max(-maxX, nextX)), y: Math.min(maxY, Math.max(-maxY, nextY)) })
+    }} onPointerUp={() => { dragStart.current = null }} onPointerCancel={() => { dragStart.current = null }} onLostPointerCapture={() => { dragStart.current = null }}>
       {!loaded && !failed && <div className="preview-skeleton" aria-label="Loading preview"><div className="skeleton-shimmer" /></div>}
       {failed ? (
         <div className="preview-error"><ImageOff size={28} /><strong>Image unavailable</strong><span>The image link may have expired or the file could not be reached.</span><button onClick={() => void retryImage()} disabled={retrying}>{retrying ? <LoaderCircle className="spin" size={16} /> : 'Try again'}</button></div>
       ) : (
         <img
+          ref={imageRef}
           src={image.url}
           alt={image.name}
           onLoad={(event) => {
@@ -1488,11 +1632,12 @@ function PreviewImage({ image, onRetry, onDimensions }: { image: GalleryImage; o
         />
       )}
       {!failed && loaded && (
-        <div className="preview-zoom-controls" aria-label="Image zoom controls">
-          <button type="button" aria-label="Zoom out" title="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((current) => Math.max(1, current - 0.25))}><ZoomOut size={17} /></button>
-          <span>{Math.round(zoom * 100)}%</span>
-          <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom >= 3} onClick={() => setZoom((current) => Math.min(3, current + 0.25))}><ZoomIn size={17} /></button>
-          {zoom !== 1 && <button type="button" aria-label="Reset zoom" title="Reset zoom" onClick={() => setZoom(1)}><RotateCcw size={16} /></button>}
+        <div className="preview-zoom-controls" aria-label="Image zoom controls" onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
+          <button type="button" aria-label="Zoom out" title="Zoom out" disabled={zoom <= 1} onClick={() => updateZoom(zoom - 0.25)}><ZoomOut size={17} /></button>
+          <output aria-live="polite" aria-label={`Zoom level ${Math.round(zoom * 100)} percent`}>{Math.round(zoom * 100)}<small>%</small></output>
+          <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom >= 3} onClick={() => updateZoom(zoom + 0.25)}><ZoomIn size={17} /></button>
+          <span className="preview-zoom-divider" aria-hidden="true" />
+          <button type="button" aria-label="Reset zoom" title="Reset zoom" disabled={zoom === 1} onClick={() => updateZoom(1)}><RotateCcw size={15} /></button>
         </div>
       )}
     </div>
