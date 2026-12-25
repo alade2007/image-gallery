@@ -522,6 +522,23 @@ export default function Gallery() {
 
   const selectedIndex = selected ? filtered.findIndex((image) => image.id === selected.id) : -1
 
+  const toggleFavorite = useCallback(async (id: string) => {
+    const target = images.find((image) => image.id === id)
+    if (!target) return
+    const nextFavorite = !target.favorite
+
+    if (supabase && user && target.owned) {
+      const { error } = await supabase.from('images').update({ favorite: nextFavorite }).eq('id', id).eq('user_id', user.id)
+      if (error) {
+        showToast(error.message, 3000)
+        return
+      }
+    }
+
+    setImages((current) => current.map((image) => image.id === id ? { ...image, favorite: nextFavorite } : image))
+    setSelected((current) => current?.id === id ? { ...current, favorite: nextFavorite } : current)
+  }, [images, user, showToast])
+
   useEffect(() => {
     const syncFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement))
     document.addEventListener('fullscreenchange', syncFullscreen)
@@ -978,22 +995,7 @@ export default function Gallery() {
     }
   }
 
-  const toggleFavorite = useCallback(async (id: string) => {
-    const target = images.find((image) => image.id === id)
-    if (!target) return
-    const nextFavorite = !target.favorite
 
-    if (supabase && user && target.owned) {
-      const { error } = await supabase.from('images').update({ favorite: nextFavorite }).eq('id', id).eq('user_id', user.id)
-      if (error) {
-        showToast(error.message, 3000)
-        return
-      }
-    }
-
-    setImages((current) => current.map((image) => image.id === id ? { ...image, favorite: nextFavorite } : image))
-    setSelected((current) => current?.id === id ? { ...current, favorite: nextFavorite } : current)
-  }, [images, supabase, user, showToast])
 
   async function moveImageToCollection(image: GalleryImage, nextCollection: string) {
     if (image.collection === nextCollection) return
