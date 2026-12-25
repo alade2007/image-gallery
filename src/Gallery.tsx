@@ -3,6 +3,7 @@ import type { CSSProperties, FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Info, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw, Maximize2, Minimize2 } from 'lucide-react'
 import './Gallery.css'
+import ThemeToggle from './theme/ThemeToggle'
 import { supabase, isCloudConfigured } from './lib/supabase'
 import { loadLocalImages, saveLocalImages } from './lib/localImages'
 import { navigate } from './auth/navigation'
@@ -1266,6 +1267,7 @@ export default function Gallery() {
             <p>{filtered.length} {filtered.length === 1 ? 'image' : 'images'}</p>
           </div>
           <div className="top-actions">
+            <ThemeToggle />
             <label className="search-box">
               <Search size={17} />
               <input aria-label="Search images" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search images" />
