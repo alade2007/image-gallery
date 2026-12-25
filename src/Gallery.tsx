@@ -168,6 +168,10 @@ export default function Gallery() {
   }, [copyFeedback])
 
   useEffect(() => {
+    setCopyFeedback(null)
+  }, [selected?.id])
+
+  useEffect(() => {
     if (!authOpen) setAuthPasswordVisible(false)
   }, [authOpen])
 
