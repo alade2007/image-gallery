@@ -692,7 +692,12 @@ export default function Gallery() {
 
           const localThumbnail = await loadImageThumbnail(`local:${image.id}`).catch(() => null)
           if (localThumbnail) {
-            await saveImageThumbnail(`cloud:${user.id}:${cloudId}`, localThumbnail).catch(() => {})
+            try {
+              await saveImageThumbnail(`cloud:${user.id}:${cloudId}`, localThumbnail)
+              await deleteImageThumbnail(`local:${image.id}`)
+            } catch {
+              // Keep the guest thumbnail if the cloud cache cannot be written.
+            }
           }
           migratedIds.add(image.id)
           migratedImages.push({
@@ -934,7 +939,6 @@ export default function Gallery() {
 
           const id = crypto.randomUUID()
           const thumbnail = await createImageThumbnail(file, file.size)
-          if (thumbnail) await saveImageThumbnail(`cloud:${user.id}:${id}`, thumbnail).catch(() => {})
           const extension = file.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg'
           const storagePath = buildUserStoragePath(user.id, extension)
           const { error: uploadError } = await client.storage
@@ -968,6 +972,7 @@ export default function Gallery() {
             .from('gallery-images')
             .createSignedUrl(storagePath, URL_LIFETIME_SECONDS)
           if (signedError) throw signedError
+          if (thumbnail) await saveImageThumbnail(`cloud:${user.id}:${id}`, thumbnail).catch(() => {})
 
           additions.push({
             id,
