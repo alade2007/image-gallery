@@ -27,7 +27,7 @@ npm run build
 	supabase functions deploy get-shared-image
 	```
 
-6. In Netlify, set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under **Site configuration → Environment variables**, then trigger a new deploy.
+6. In Vercel, open **Project → Settings → Environment Variables** and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` for the environments you deploy (Production, Preview, and Development as needed), then redeploy. For Netlify deployments, set the same variables under **Site configuration → Environment variables**.
 
 For local development, put those same two values in `.env.local` and restart Vite. `.env.example` contains placeholders only. The deployed Supabase Edge Function receives its server-side `SUPABASE_SERVICE_ROLE_KEY` from Supabase's function runtime; do not copy it into `.env.local`, Netlify, any `VITE_` variable, or frontend code. The function uses it only to issue a short-lived URL for a valid share token. Share tokens are revocable; URLs already issued may work for up to one hour after revocation.
 

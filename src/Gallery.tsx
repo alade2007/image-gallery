@@ -27,6 +27,30 @@ const URL_LIFETIME_SECONDS = 60 * 60
 const URL_REFRESH_MS = 50 * 60 * 1000
 const LOCAL_COLLECTIONS_KEY = 'luma.gallery.local-collections'
 
+async function copyTextToClipboard(value: string): Promise<void> {
+  if (navigator.clipboard?.writeText && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(value)
+      return
+    } catch {
+      // Fall through to the legacy copy method for browsers that deny clipboard access.
+    }
+  }
+
+  const textarea = document.createElement('textarea')
+  textarea.value = value
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  textarea.style.pointerEvents = 'none'
+  document.body.append(textarea)
+  textarea.select()
+  textarea.setSelectionRange(0, textarea.value.length)
+  const copied = document.execCommand('copy')
+  textarea.remove()
+  if (!copied) throw new Error('Your browser blocked clipboard access. Copy the link from the address bar instead.')
+}
+
 function buildUserStoragePath(userId: string, extension: string): string {
   const safeExtension = extension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg'
   return `${userId}/${crypto.randomUUID()}.${safeExtension}`
@@ -99,6 +123,7 @@ export default function Gallery() {
   const [selected, setSelected] = useState<GalleryImage | null>(null)
   const [shareLoading, setShareLoading] = useState(() => new URLSearchParams(window.location.search).has('share') && !!supabase)
   const [shareFailed, setShareFailed] = useState(() => new URLSearchParams(window.location.search).has('share') && !supabase)
+  const [shareError, setShareError] = useState('')
   const [uploadOpen, setUploadOpen] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
@@ -107,6 +132,7 @@ export default function Gallery() {
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploadStatus, setUploadStatus] = useState('')
   const [toast, setToast] = useState('')
+  const [shareDialog, setShareDialog] = useState<{ url: string; title: string } | null>(null)
   const [user, setUser] = useState<User | null>(null)
   const [authOpen, setAuthOpen] = useState(false)
   const [authEmail, setAuthEmail] = useState('')
@@ -206,40 +232,70 @@ export default function Gallery() {
 
   useEffect(() => {
     const shareToken = new URLSearchParams(window.location.search).get('share')
-    if (!shareToken || !supabase) return
+    if (!shareToken) return
+    if (!supabase) {
+      setShareFailed(true)
+      setShareLoading(false)
+      return
+    }
+
+    let cancelled = false
     const client = supabase
 
     const loadSharedImage = async () => {
-      const { data, error } = await client.functions.invoke('get-shared-image', {
-        body: { token: shareToken },
-      })
+      try {
+        const { data, error } = await client.functions.invoke('get-shared-image', {
+          body: { token: shareToken },
+        })
 
-      if (error || !data?.url) {
-        setShareFailed(true)
-        showToast('This share link is invalid or has been revoked.', 3500)
+        if (cancelled) return
+        if (error || !data?.url || typeof data.id !== 'string' || typeof data.name !== 'string') {
+          const detail = error?.message ?? (typeof data?.error === 'string' ? data.error : '')
+          const isFunctionMissing = /function.*(not found|does not exist)|404/i.test(detail)
+          const message = isFunctionMissing
+            ? 'The image-sharing service is not deployed to this Supabase project yet.'
+            : /fetch|network|failed to send|timeout/i.test(detail)
+              ? 'Could not reach the image-sharing service. Check the Supabase project URL and try again.'
+              : 'This share token was not found. It may have been revoked or created in a different Supabase project.'
+          setShareError(message)
+          setShareFailed(true)
+          setShareLoading(false)
+          showToast(message, 5000)
+          return
+        }
+
+        const sharedImage: GalleryImage = {
+          id: data.id,
+          name: data.name,
+          url: data.url,
+          size: 0,
+          type: '',
+          createdAt: '',
+          favorite: false,
+          collection: 'Shared',
+          shareToken,
+          isPublic: true,
+          cloud: true,
+          owned: false,
+        }
+        setSelected(sharedImage)
+        setShareFailed(false)
         setShareLoading(false)
-        return
+      } catch (error) {
+        if (cancelled) return
+        const detail = error instanceof Error ? error.message : ''
+        const message = /function.*(not found|does not exist)|404/i.test(detail)
+          ? 'The image-sharing service is not deployed to this Supabase project yet.'
+          : 'Could not connect to the image-sharing service. Check the Supabase configuration and try again.'
+        setShareError(message)
+        setShareFailed(true)
+        setShareLoading(false)
+        showToast(message, 5000)
       }
-
-      const sharedImage: GalleryImage = {
-        id: data.id,
-        name: data.name,
-        url: data.url,
-        size: 0,
-        type: '',
-        createdAt: '',
-        favorite: false,
-        collection: 'Shared',
-        shareToken,
-        isPublic: true,
-        cloud: true,
-        owned: false,
-      }
-      setSelected(sharedImage)
-      setShareLoading(false)
     }
 
     void loadSharedImage()
+    return () => { cancelled = true }
   }, [showToast])
 
   useEffect(() => {
@@ -653,8 +709,9 @@ export default function Gallery() {
       return null
     }
 
-    let updated = image
-    if (!image.metadataStripped) {
+    try {
+      let updated = image
+      if (!image.metadataStripped) {
       const { data: record, error: recordError } = await supabase
         .from('images')
         .select('storage_path,mime_type')
@@ -761,21 +818,51 @@ export default function Gallery() {
       setSelected((current) => current?.id === image.id ? updated : current)
     }
 
-    return `${window.location.origin}${window.location.pathname}?share=${token}`
+    if (!token) {
+      showToast('Could not create a valid share token.', 3000)
+      return null
+    }
+
+    const shareUrl = new URL(window.location.href)
+    shareUrl.search = ''
+    shareUrl.hash = ''
+    shareUrl.searchParams.set('share', token)
+    return shareUrl.toString()
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not create the share link. Check your connection and try again.', 4000)
+      return null
+    }
   }
 
   async function shareImage(image: GalleryImage) {
     const url = await createShareLink(image)
-    if (!url) return
+    if (url) setShareDialog({ url, title: image.name })
+  }
+
+  async function sharePreparedLink() {
+    if (!shareDialog) return
+    if (typeof navigator.share !== 'function') {
+      showToast('Your browser does not support the share sheet. Use Copy link instead.', 3500)
+      return
+    }
 
     try {
-      if (navigator.share) await navigator.share({ title: image.name, url })
-      else {
-        await navigator.clipboard.writeText(url)
-        showToast('Share link copied', 2600)
-      }
-    } catch {
-      // Native share sheets can be dismissed without an error requiring action.
+      await navigator.share({ title: shareDialog.title, text: `View ${shareDialog.title}`, url: shareDialog.url })
+      setShareDialog(null)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      showToast('The share sheet could not be opened. You can still copy the link.', 3500)
+    }
+  }
+
+  async function copyPreparedShareLink() {
+    if (!shareDialog) return
+    try {
+      await copyTextToClipboard(shareDialog.url)
+      setShareDialog(null)
+      showToast('Image link copied. Open it in another browser to test sharing.', 3500)
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not copy the image link.', 4500)
     }
   }
 
@@ -795,18 +882,12 @@ export default function Gallery() {
     const updated = { ...image, isPublic: false, shareToken: null }
     setImages((current) => current.map((item) => item.id === image.id ? updated : item))
     setSelected(updated)
-    showToast('Share link revoked. Previously opened image URLs may remain valid for up to one minute.', 4500)
+    showToast('Share link revoked. Previously issued image URLs may remain usable for up to one hour.', 5000)
   }
 
   async function copyShareLink(image: GalleryImage) {
     const url = await createShareLink(image)
-    if (!url) return
-    try {
-      await navigator.clipboard.writeText(url)
-      showToast('Share link copied', 2600)
-    } catch {
-      showToast('Clipboard access is unavailable in this browser.', 3000)
-    }
+    if (url) setShareDialog({ url, title: image.name })
   }
 
   async function deleteImage(id: string) {
@@ -1116,8 +1197,9 @@ export default function Gallery() {
           <section className="empty-state share-state">
             <div className="empty-icon"><Link2 size={26} /></div>
             <h2>This share is unavailable</h2>
-            <p>The link may have expired or been revoked by its owner.</p>
-            <button className="upload-button" onClick={showGalleryFromShareError}>Back to gallery</button>
+            <p>{shareError || 'The link may have been revoked, or the sharing service is not configured.'}</p>
+            <button className="upload-button" onClick={() => { setShareFailed(false); setShareLoading(true); setShareError(''); window.location.reload() }}>Try again</button>
+            <button className="auth-switch" onClick={showGalleryFromShareError}>Back to gallery</button>
           </section>
         ) : (cloudLoading || (!localReady && !localFailed && images.length === 0)) ? (
           <section className="gallery-grid skeleton-grid" aria-label="Loading gallery">
@@ -1264,6 +1346,28 @@ export default function Gallery() {
                 {(selected.owned || !selected.cloud) && <button className="delete" aria-label="Delete image" title="Delete image" onClick={() => void deleteImage(selected.id)}><Trash2 size={17} /><span>Delete</span></button>}
               </div>
             </div>
+          </section>
+        </div>
+      )}
+
+      {shareDialog && (
+        <div className="modal-backdrop" onMouseDown={() => setShareDialog(null)}>
+          <section className="auth-modal share-modal" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
+            <header>
+              <div>
+                <h2 id="share-dialog-title">Share image</h2>
+                <p>{shareDialog.title}</p>
+              </div>
+              <button type="button" aria-label="Close share dialog" onClick={() => setShareDialog(null)}><X size={18} /></button>
+            </header>
+            <label>Shareable link
+              <input type="url" readOnly value={shareDialog.url} onFocus={(event) => event.currentTarget.select()} />
+            </label>
+            <div className="share-dialog-actions">
+              <button type="button" className="auth-submit" onClick={() => void copyPreparedShareLink()}><Link2 size={17} /> Copy link</button>
+              {typeof navigator.share === 'function' && <button type="button" className="auth-switch" onClick={() => void sharePreparedLink()}><Share2 size={17} /> Share…</button>}
+            </div>
+            <p className="share-dialog-note">Anyone with this link can view the image until you revoke access.</p>
           </section>
         </div>
       )}
