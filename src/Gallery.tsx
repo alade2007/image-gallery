@@ -22,6 +22,7 @@ type GalleryImage = {
   owned?: boolean
   metadataStripped?: boolean
   storagePath?: string
+  localBlob?: Blob
 }
 
 const URL_LIFETIME_SECONDS = 60 * 60
@@ -577,13 +578,73 @@ export default function Gallery() {
     if (selectedFiles.length !== incomingFiles.length) {
       showToast('Some files were skipped. Only JPEG, PNG, and WebP images are supported.', 3500)
     }
-    if (!isCloudConfigured || !supabase) {
-      showToast('Cloud uploads are unavailable. Configure Supabase to save images online.', 4500)
+    if (selectedFiles.length > 20) {
+      showToast('Upload up to 20 images at a time.', 3000)
       return false
     }
+    if (selectedFiles.some((file) => file.size > 50 * 1024 * 1024)) {
+      showToast('Choose files smaller than 50 MB.', 3500)
+      return false
+    }
+
     if (!user) {
-      setAuthOpen(true)
-      showToast('Sign in before uploading to your cloud gallery.', 3500)
+      if (!localReady || localFailed) {
+        showToast('Device storage is not ready. Refresh and try again before adding images.', 4500)
+        return false
+      }
+      const localCollection = !['All images', 'Favorites'].includes(collection) ? collection : 'Unsorted'
+      setUploading(true)
+      setUploadError('')
+      setUploadProgress(2)
+      setUploadStatus('Preparing images for this device')
+      try {
+        const additions: GalleryImage[] = []
+        for (let index = 0; index < selectedFiles.length; index += 1) {
+          setUploadStatus(`Preparing image ${index + 1} of ${selectedFiles.length}`)
+          setUploadProgress(10 + Math.round((index / selectedFiles.length) * 80))
+          const file = await stripImageMetadata(selectedFiles[index])
+          if (file.size > 50 * 1024 * 1024) {
+            throw new Error('The processed image exceeds the 50 MB limit. Try a smaller image.')
+          }
+          additions.push({
+            id: crypto.randomUUID(),
+            name: file.name.replace(/\\.[^.]+$/, '').replace(/[-_]/g, ' '),
+            url: URL.createObjectURL(file),
+            localBlob: file,
+            size: file.size,
+            type: file.type,
+            createdAt: new Date().toISOString(),
+            favorite: false,
+            collection: localCollection,
+            cloud: false,
+            owned: false,
+            metadataStripped: true,
+          })
+        }
+        setImages((current) => [...additions, ...current])
+        setUploadProgress(100)
+        setUploadStatus('Saved on this device')
+        showToast(`${additions.length} ${additions.length === 1 ? 'image' : 'images'} saved on this device`, 3000)
+        window.setTimeout(() => {
+          setUploading(false)
+          setUploadOpen(false)
+          setUploadProgress(0)
+          setUploadStatus('')
+        }, 420)
+        return true
+      } catch (error) {
+        setUploading(false)
+        setUploadProgress(0)
+        setUploadStatus('')
+        const message = error instanceof Error ? error.message : 'Could not save images on this device.'
+        setUploadError(message)
+        showToast(message, 6500)
+        return false
+      }
+    }
+
+    if (!isCloudConfigured || !supabase) {
+      showToast('Cloud uploads are unavailable. Check your Supabase configuration.', 4500)
       return false
     }
 
@@ -591,10 +652,6 @@ export default function Gallery() {
     const rawLimit = 50
     if (selectedFiles.some((file) => file.size > rawLimit * 1024 * 1024)) {
       showToast(`Choose files smaller than ${rawLimit} MB before metadata cleanup.`, 3500)
-      return false
-    }
-    if (selectedFiles.length > 20) {
-      showToast('Upload up to 20 images at a time.', 3000)
       return false
     }
     const uploadCollection = !['All images', 'Favorites'].includes(collection) ? collection : 'Unsorted'
@@ -1098,14 +1155,6 @@ export default function Gallery() {
   }
 
   function openUpload() {
-    if (!isCloudConfigured || !supabase) {
-      showToast('Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY before uploading to cloud.', 4500)
-      return
-    }
-    if (!user) {
-      setAuthOpen(true)
-      return
-    }
     setUploadOpen(true)
   }
 
