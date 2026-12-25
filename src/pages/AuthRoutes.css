@@ -219,3 +219,62 @@
 :root[data-theme="dark"] .account-password-form label { color: #A0AABD; }
 :root[data-theme="dark"] .account-info-list span svg { color: #A99AFF; }
 :root[data-theme="dark"] .account-cloud-note svg { color: #A99AFF; }
+
+
+/* Dedicated, consistent password visibility control. */
+.auth-route-input > .password-visibility-toggle {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  min-width: 34px;
+  flex: 0 0 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 -4px 0 0;
+  padding: 0;
+  border: 1px solid #e7e9f0;
+  border-radius: 9px;
+  background: #f4f5f9;
+  color: #70798b;
+  line-height: 1;
+  box-shadow: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color .16s ease, background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
+}
+.auth-route-input > .password-visibility-toggle svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+  flex: 0 0 auto;
+  stroke-width: 1.9;
+}
+.auth-route-input > .password-visibility-toggle:hover {
+  border-color: #d8d0ff;
+  background: #eeeaff;
+  color: #5d49c5;
+}
+.auth-route-input > .password-visibility-toggle:active { transform: none; }
+.auth-route-input > .password-visibility-toggle:focus,
+.auth-route-input > .password-visibility-toggle:focus-visible {
+  outline: none;
+  border-color: #8b78f5;
+  box-shadow: 0 0 0 3px rgba(105, 81, 213, .14);
+}
+:root[data-theme="dark"] .auth-route-input > .password-visibility-toggle {
+  border-color: #394255;
+  background: #252e3d;
+  color: #a0aabd;
+}
+:root[data-theme="dark"] .auth-route-input > .password-visibility-toggle:hover {
+  border-color: #62558f;
+  background: #302b4b;
+  color: #c4b9ff;
+}
+:root[data-theme="dark"] .auth-route-input > .password-visibility-toggle:focus-visible {
+  border-color: #a99aff;
+  box-shadow: 0 0 0 3px rgba(169, 154, 255, .18);
+}
