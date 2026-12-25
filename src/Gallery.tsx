@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
-import { CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw } from 'lucide-react'
+import { CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw, Maximize2, Minimize2 } from 'lucide-react'
 import './Gallery.css'
 import { supabase, isCloudConfigured } from './lib/supabase'
 import { loadLocalImages, saveLocalImages } from './lib/localImages'
@@ -119,7 +119,11 @@ export default function Gallery() {
   const [signingOut, setSigningOut] = useState(false)
   const [collectionOpen, setCollectionOpen] = useState(false)
   const [collectionName, setCollectionName] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<GalleryImage | null>(null)
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [previewDimensions, setPreviewDimensions] = useState<{ width: number; height: number } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const lightboxRef = useRef<HTMLElement>(null)
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const toastTimer = useRef<number | undefined>(undefined)
 
@@ -456,6 +460,14 @@ export default function Gallery() {
 
   const selectedIndex = selected ? filtered.findIndex((image) => image.id === selected.id) : -1
 
+  useEffect(() => setPreviewDimensions(null), [selected?.id])
+
+  useEffect(() => {
+    const syncFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', syncFullscreen)
+    return () => document.removeEventListener('fullscreenchange', syncFullscreen)
+  }, [])
+
   useEffect(() => {
     if (!selected) return
 
@@ -470,6 +482,7 @@ export default function Gallery() {
       if (event.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return
       if (event.key === 'ArrowLeft' && selectedIndex > 0) setSelected(filtered[selectedIndex - 1])
       if (event.key === 'ArrowRight' && selectedIndex >= 0 && selectedIndex < filtered.length - 1) setSelected(filtered[selectedIndex + 1])
+      if (event.key.toLowerCase() === 'f' && selected) void toggleFavorite(selected.id)
     }
 
     window.addEventListener('keydown', onKeyDown)
@@ -809,11 +822,21 @@ export default function Gallery() {
     }
   }
 
-  async function deleteImage(id: string) {
+  function deleteImage(id: string) {
     const image = images.find((item) => item.id === id)
-    if (!image || !window.confirm(`Delete “${image.name}” from your gallery? This cannot be undone.`)) return
-    if (image.owned && !user) {
+    if (image) setDeleteTarget(image)
+  }
+
+  async function confirmDelete(id: string) {
+    const image = images.find((item) => item.id === id)
+    if (!image) {
+      setDeleteTarget(null)
+      return
+    }
+
+    if (image.owned && (!supabase || !user)) {
       showToast('Sign in to delete this image from cloud storage.', 3000)
+      setDeleteTarget(null)
       return
     }
 
@@ -844,6 +867,7 @@ export default function Gallery() {
     }
 
     setImages((current) => current.filter((image) => image.id !== id))
+    setDeleteTarget(null)
     setSelected(null)
     showToast('Image deleted', 2400)
   }
@@ -1023,6 +1047,15 @@ export default function Gallery() {
   function navigatePreview(direction: -1 | 1) {
     const nextIndex = selectedIndex + direction
     if (nextIndex >= 0 && nextIndex < filtered.length) setSelected(filtered[nextIndex])
+  }
+
+  async function toggleFullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else if (lightboxRef.current) await lightboxRef.current.requestFullscreen()
+    } catch {
+      showToast('Fullscreen is unavailable in this browser.', 3000)
+    }
   }
 
   return (
@@ -1229,23 +1262,26 @@ export default function Gallery() {
             if (distance > 0 && selectedIndex > 0) navigatePreview(-1)
           }}
         >
-          <section className="lightbox" role="dialog" aria-modal="true" aria-label={`Preview ${selected.name}`} onMouseDown={(event) => event.stopPropagation()}>
+          <section ref={lightboxRef} className="lightbox" role="dialog" aria-modal="true" aria-label={`Preview ${selected.name}`} onMouseDown={(event) => event.stopPropagation()}>
             <header className="lightbox-toolbar">
               <div className="lightbox-heading">
                 <span className="lightbox-position">{selectedIndex >= 0 ? `${selectedIndex + 1} / ${filtered.length}` : 'Shared image'}</span>
                 <strong title={selected.name}>{selected.name}</strong>
               </div>
               <div className="lightbox-toolbar-actions">
+                <button className="viewer-icon-button" aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} title={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'} onClick={() => void toggleFullscreen()}>{isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}</button>
                 <button className="lightbox-close" aria-label="Close preview" title="Close preview" onClick={() => setSelected(null)}><X size={20} /></button>
               </div>
             </header>
             <div className="preview-stage">
               {selectedIndex > 0 && <button className="viewer-nav viewer-prev" aria-label="Previous image" title="Previous image" onClick={() => navigatePreview(-1)}><ChevronLeft size={22} /></button>}
               {selectedIndex >= 0 && selectedIndex < filtered.length - 1 && <button className="viewer-nav viewer-next" aria-label="Next image" title="Next image" onClick={() => navigatePreview(1)}><ChevronRight size={22} /></button>}
-              <PreviewImage key={`${selected.id}-${selected.url}`} image={selected} onRetry={() => refreshPreview(selected)} />
+              <PreviewImage key={`${selected.id}-${selected.url}`} image={selected} onRetry={() => refreshPreview(selected)} onDimensions={(width, height) => {
+                if (width && height) setPreviewDimensions({ width, height })
+              }} />
             </div>
             <div className="lightbox-details">
-              <div className="lightbox-meta"><h2>{selected.name}</h2>{selected.type ? <p>{selected.type} · {Math.round(selected.size / 1024)} KB</p> : !selected.cloud && <p>Stored on this device only</p>}</div>
+              <div className="lightbox-meta"><h2>{selected.name}</h2><p>{previewDimensions ? `${previewDimensions.width} × ${previewDimensions.height} · ` : ''}{selected.size ? `${Math.round(selected.size / 1024)} KB · ` : ''}{selected.createdAt ? new Date(selected.createdAt).toLocaleDateString() : 'Stored on this device'}</p></div>
               {(selected.owned || !selected.cloud) && (
                 <label className="collection-picker" aria-label="Move to collection">
                   <span>Collection</span>
@@ -1338,6 +1374,20 @@ export default function Gallery() {
           </section>
         </div>
       )}
+
+      {deleteTarget && (
+        <div className="modal-backdrop" onMouseDown={() => setDeleteTarget(null)}>
+          <section className="signout-modal delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-description" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="signout-icon delete-confirm-icon"><Trash2 size={20} /></div>
+            <h2 id="delete-title">Delete “{deleteTarget.name}”?</h2>
+            <p id="delete-description">This permanently removes the image from your gallery and cloud storage. This action cannot be undone.</p>
+            <div className="signout-actions">
+              <button className="signout-cancel" onClick={() => setDeleteTarget(null)}>Cancel</button>
+              <button className="signout-confirm delete-confirm" onClick={() => void confirmDelete(deleteTarget.id)}><Trash2 size={17} />Delete image</button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   )
 }
@@ -1391,9 +1441,11 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
   )
 }
 
-function PreviewImage({ image, onRetry }: { image: GalleryImage; onRetry: () => Promise<string | null> }) {
+function PreviewImage({ image, onRetry, onDimensions }: { image: GalleryImage; onRetry: () => Promise<string | null>; onDimensions?: (width: number, height: number) => void }) {
   const [loaded, setLoaded] = useState(false)
   const [zoom, setZoom] = useState(1)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const dragStart = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null)
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const failed = failedUrl === image.url
   const [retrying, setRetrying] = useState(false)
@@ -1406,7 +1458,18 @@ function PreviewImage({ image, onRetry }: { image: GalleryImage; onRetry: () => 
   }
 
   return (
-    <div className="preview-frame">
+    <div className="preview-frame" onWheel={(event) => {
+      if (!loaded || failed) return
+      event.preventDefault()
+      setZoom((current) => Math.min(3, Math.max(1, current + (event.deltaY < 0 ? 0.25 : -0.25))))
+    }} onPointerDown={(event) => {
+      if (zoom <= 1) return
+      dragStart.current = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y }
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }} onPointerMove={(event) => {
+      if (!dragStart.current) return
+      setPan({ x: dragStart.current.panX + event.clientX - dragStart.current.x, y: dragStart.current.panY + event.clientY - dragStart.current.y })
+    }} onPointerUp={() => { dragStart.current = null }} onPointerCancel={() => { dragStart.current = null }}>
       {!loaded && !failed && <div className="preview-skeleton" aria-label="Loading preview"><div className="skeleton-shimmer" /></div>}
       {failed ? (
         <div className="preview-error"><ImageOff size={28} /><strong>Image unavailable</strong><span>The image link may have expired or the file could not be reached.</span><button onClick={() => void retryImage()} disabled={retrying}>{retrying ? <LoaderCircle className="spin" size={16} /> : 'Try again'}</button></div>
@@ -1414,10 +1477,14 @@ function PreviewImage({ image, onRetry }: { image: GalleryImage; onRetry: () => 
         <img
           src={image.url}
           alt={image.name}
-          onLoad={() => setLoaded(true)}
+          onLoad={(event) => {
+            setLoaded(true)
+            onDimensions?.(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)
+          }}
           onError={() => { setFailedUrl(image.url); setLoaded(true) }}
-          className={loaded ? 'loaded' : ''}
-          style={{ transform: `scale(${zoom})` }}
+          className={`${loaded ? 'loaded' : ''} ${zoom > 1 ? 'zoomed' : ''}`}
+          style={{ transform: `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)` }}
+          draggable={false}
         />
       )}
       {!failed && loaded && (
