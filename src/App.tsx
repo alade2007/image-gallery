@@ -16,7 +16,7 @@ function AppRoutes() {
   }, [])
 
   if (pathname === '/login') return <LoginPage />
-  if (pathname.startsWith('/account')) {
+  if (pathname === '/account' || pathname.startsWith('/account/')) {
     return <ProtectedRoute><AccountPage /></ProtectedRoute>
   }
   if (loading) return <main className="auth-route-loading" aria-live="polite"><span className="auth-route-spinner" /><p>Restoring your gallery session…</p></main>
