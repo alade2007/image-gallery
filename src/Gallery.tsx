@@ -1311,63 +1311,72 @@ export default function Gallery() {
             if (distance > 0 && selectedIndex > 0) navigatePreview(-1)
           }}
         >
-          <section className="lightbox" role="dialog" aria-modal="true" aria-label={`Preview ${selected.name}`} onMouseDown={(event) => event.stopPropagation()}>
-            <header className="lightbox-toolbar">
-              <div className="lightbox-heading">
-                <span className="lightbox-position">{selectedIndex >= 0 ? `${selectedIndex + 1} / ${filtered.length}` : 'Shared image'}</span>
-                <strong title={selected.name}>{selected.name}</strong>
+          <section className="lightbox premium-viewer" role="dialog" aria-modal="true" aria-label={`Preview ${selected.name}`} onMouseDown={(event) => event.stopPropagation()}>
+            <header className="viewer-topbar">
+              <div className="viewer-brand">
+                <span className="viewer-brand-mark"><Grid2X2 size={16} /></span>
+                <span className="viewer-brand-copy"><strong>Luma</strong><small>IMAGE PREVIEW</small></span>
               </div>
-              <div className="lightbox-toolbar-actions">
-                <button className="lightbox-close" aria-label="Close preview" title="Close preview" onClick={() => setSelected(null)}><X size={20} /></button>
+              <div className="viewer-file-heading">
+                <strong title={selected.name}>{selected.name}</strong>
+                <span>{selectedIndex >= 0 ? `Image ${selectedIndex + 1} of ${filtered.length}` : 'Shared image'}</span>
+              </div>
+              <div className="viewer-top-actions">
+                {selected.owned && selected.isPublic && <span className="viewer-share-status"><span /> Public link active</span>}
+                <button className="viewer-icon-button" aria-label="Close preview" title="Close preview (Esc)" onClick={() => setSelected(null)}><X size={19} /></button>
               </div>
             </header>
-            <div className="preview-stage">
-              {selectedIndex > 0 && <button className="viewer-nav viewer-prev" aria-label="Previous image" title="Previous image" onClick={() => navigatePreview(-1)}><ChevronLeft size={22} /></button>}
-              {selectedIndex >= 0 && selectedIndex < filtered.length - 1 && <button className="viewer-nav viewer-next" aria-label="Next image" title="Next image" onClick={() => navigatePreview(1)}><ChevronRight size={22} /></button>}
+
+            <div className="preview-stage premium-preview-stage">
+              {selectedIndex > 0 && <button className="viewer-nav viewer-prev" aria-label="Previous image" title="Previous image (←)" onClick={() => navigatePreview(-1)}><ChevronLeft size={21} /></button>}
               <PreviewImage key={`${selected.id}-${selected.url}`} image={selected} onRetry={() => refreshPreview(selected)} />
+              {selectedIndex >= 0 && selectedIndex < filtered.length - 1 && <button className="viewer-nav viewer-next" aria-label="Next image" title="Next image (→)" onClick={() => navigatePreview(1)}><ChevronRight size={21} /></button>}
             </div>
-            <div className="lightbox-details">
-              <div className="lightbox-meta"><h2>{selected.name}</h2>{selected.type ? <p>{selected.type} · {Math.round(selected.size / 1024)} KB</p> : !selected.cloud && <p>Stored on this device only</p>}</div>
+
+            <footer className="viewer-inspector">
+              <div className="viewer-image-info">
+                <div className="viewer-image-icon"><ImagePlus size={18} /></div>
+                <div className="viewer-image-copy">
+                  <strong title={selected.name}>{selected.name}</strong>
+                  <span>{selected.type ? `${selected.type.toUpperCase()} · ${selected.size ? (selected.size / 1024 / 1024).toFixed(2) + ' MB' : 'Size unavailable'}` : selected.cloud ? 'Cloud image' : 'Stored on this device'}</span>
+                </div>
+              </div>
               {(selected.owned || !selected.cloud) && (
-                <label className="collection-picker" aria-label="Move to collection">
-                  <span>Collection</span>
+                <label className="viewer-collection-control">
+                  <span>COLLECTION</span>
                   <select value={selected.collection} onChange={(event) => void moveImageToCollection(selected, event.target.value)}>
                     {[...new Set(['Unsorted', ...(user ? cloudCollections : localCollections), ...images.map((image) => image.collection)])].map((name) => <option key={name} value={name}>{name}</option>)}
                   </select>
                 </label>
               )}
-              <div className="detail-actions">
-                <button aria-label="Download image" title="Download image" onClick={() => void downloadImage(selected)}><Download size={17} /><span>Download</span></button>
-                {(selected.owned || !selected.cloud) && <button aria-label={selected.favorite ? 'Remove from favorites' : 'Add to favorites'} title={selected.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void toggleFavorite(selected.id)} className={selected.favorite ? 'active' : ''}><Heart size={17} fill={selected.favorite ? 'currentColor' : 'none'} /><span>Favorite</span></button>}
-                {!selected.cloud && <button aria-label="Save this image to cloud" title="Save this image to cloud" onClick={() => void syncLocalImageToCloud(selected)}><Upload size={17} /><span>Save to cloud</span></button>}
-                {selected.owned && <button aria-label="Share image" title="Share image" onClick={() => void shareImage(selected)}><Share2 size={17} /><span>Share</span></button>}
-                {selected.owned && <button aria-label="Copy share link" title="Copy share link" onClick={() => void copyShareLink(selected)}><Link2 size={17} /><span>Copy link</span></button>}
-                {selected.owned && selected.isPublic && <button className="revoke-share" aria-label="Revoke share link" title="Revoke share link" onClick={() => void revokeShare(selected)}><X size={17} /><span>Revoke</span></button>}
-                {(selected.owned || !selected.cloud) && <button className="delete" aria-label="Delete image" title="Delete image" onClick={() => void deleteImage(selected.id)}><Trash2 size={17} /><span>Delete</span></button>}
+              <div className="viewer-action-group" aria-label="Image actions">
+                <button className="viewer-action" onClick={() => void downloadImage(selected)} title="Download original image"><Download size={17} /><span>Download</span></button>
+                {(selected.owned || !selected.cloud) && <button className={`viewer-action ${selected.favorite ? 'is-favorite' : ''}`} onClick={() => void toggleFavorite(selected.id)} aria-pressed={selected.favorite} title={selected.favorite ? 'Remove from favorites' : 'Add to favorites'}><Heart size={17} fill={selected.favorite ? 'currentColor' : 'none'} /><span>{selected.favorite ? 'Saved' : 'Favorite'}</span></button>}
+                {!selected.cloud && <button className="viewer-action" onClick={() => void syncLocalImageToCloud(selected)} title="Save image to your cloud library"><Upload size={17} /><span>Save to cloud</span></button>}
+                {selected.owned && <button className="viewer-action viewer-action-primary" onClick={() => void shareImage(selected)} title="Create or open a share link"><Share2 size={17} /><span>Share</span></button>}
+                {selected.owned && <button className="viewer-action" onClick={() => void copyShareLink(selected)} title="Create and copy a share link"><Link2 size={17} /><span>Copy link</span></button>}
+                {selected.owned && selected.isPublic && <button className="viewer-action viewer-action-danger" onClick={() => void revokeShare(selected)} title="Revoke public access"><X size={17} /><span>Revoke</span></button>}
+                {(selected.owned || !selected.cloud) && <button className="viewer-action viewer-action-delete" onClick={() => void deleteImage(selected.id)} title="Delete image permanently"><Trash2 size={17} /><span>Delete</span></button>}
               </div>
-            </div>
+            </footer>
           </section>
         </div>
       )}
 
       {shareDialog && (
-        <div className="modal-backdrop" onMouseDown={() => setShareDialog(null)}>
-          <section className="auth-modal share-modal" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
-            <header>
-              <div>
-                <h2 id="share-dialog-title">Share image</h2>
-                <p>{shareDialog.title}</p>
-              </div>
-              <button type="button" aria-label="Close share dialog" onClick={() => setShareDialog(null)}><X size={18} /></button>
-            </header>
-            <label>Shareable link
-              <input type="url" readOnly value={shareDialog.url} onFocus={(event) => event.currentTarget.select()} />
-            </label>
-            <div className="share-dialog-actions">
-              <button type="button" className="auth-submit" onClick={() => void copyPreparedShareLink()}><Link2 size={17} /> Copy link</button>
-              {typeof navigator.share === 'function' && <button type="button" className="auth-switch" onClick={() => void sharePreparedLink()}><Share2 size={17} /> Share…</button>}
+        <div className="modal-backdrop premium-share-backdrop" onMouseDown={() => setShareDialog(null)}>
+          <section className="share-modal premium-share-modal" role="dialog" aria-modal="true" aria-labelledby="share-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="share-modal-topline"><span className="share-modal-icon"><Share2 size={19} /></span><button type="button" className="viewer-icon-button share-close" aria-label="Close share dialog" onClick={() => setShareDialog(null)}><X size={18} /></button></div>
+            <div className="share-modal-heading"><span>SHARE YOUR IMAGE</span><h2 id="share-dialog-title">A link worth sharing.</h2><p>Anyone with this link can view the image. Your original stays in your private library.</p></div>
+            <div className="share-link-card">
+              <label htmlFor="shareable-image-url">YOUR SHARE LINK</label>
+              <div className="share-link-field"><input id="shareable-image-url" type="url" readOnly value={shareDialog.url} onFocus={(event) => event.currentTarget.select()} /><button type="button" onClick={() => void copyPreparedShareLink()}><Link2 size={16} /> Copy</button></div>
             </div>
-            <p className="share-dialog-note">Anyone with this link can view the image until you revoke access.</p>
+            <div className="share-modal-actions">
+              <button type="button" className="share-primary-action" onClick={() => void copyPreparedShareLink()}><Link2 size={17} /> Copy link</button>
+              {typeof navigator.share === 'function' && <button type="button" className="share-secondary-action" onClick={() => void sharePreparedLink()}><Share2 size={17} /> Share with…</button>}
+            </div>
+            <div className="share-privacy-note"><CheckCircle2 size={16} /><span>Private until you create this link. You can revoke access at any time.</span></div>
           </section>
         </div>
       )}
