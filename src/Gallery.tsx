@@ -206,40 +206,57 @@ export default function Gallery() {
 
   useEffect(() => {
     const shareToken = new URLSearchParams(window.location.search).get('share')
-    if (!shareToken || !supabase) return
+    if (!shareToken) return
+    if (!supabase) {
+      setShareFailed(true)
+      setShareLoading(false)
+      return
+    }
+
+    let cancelled = false
     const client = supabase
 
     const loadSharedImage = async () => {
-      const { data, error } = await client.functions.invoke('get-shared-image', {
-        body: { token: shareToken },
-      })
+      try {
+        const { data, error } = await client.functions.invoke('get-shared-image', {
+          body: { token: shareToken },
+        })
 
-      if (error || !data?.url) {
-        setShareFailed(true)
-        showToast('This share link is invalid or has been revoked.', 3500)
+        if (cancelled) return
+        if (error || !data?.url || typeof data.id !== 'string' || typeof data.name !== 'string') {
+          setShareFailed(true)
+          setShareLoading(false)
+          showToast('This share link is invalid, unavailable, or has been revoked.', 3500)
+          return
+        }
+
+        const sharedImage: GalleryImage = {
+          id: data.id,
+          name: data.name,
+          url: data.url,
+          size: 0,
+          type: '',
+          createdAt: '',
+          favorite: false,
+          collection: 'Shared',
+          shareToken,
+          isPublic: true,
+          cloud: true,
+          owned: false,
+        }
+        setSelected(sharedImage)
+        setShareFailed(false)
         setShareLoading(false)
-        return
+      } catch {
+        if (cancelled) return
+        setShareFailed(true)
+        setShareLoading(false)
+        showToast('Could not connect to the image-sharing service. Please try again.', 3500)
       }
-
-      const sharedImage: GalleryImage = {
-        id: data.id,
-        name: data.name,
-        url: data.url,
-        size: 0,
-        type: '',
-        createdAt: '',
-        favorite: false,
-        collection: 'Shared',
-        shareToken,
-        isPublic: true,
-        cloud: true,
-        owned: false,
-      }
-      setSelected(sharedImage)
-      setShareLoading(false)
     }
 
     void loadSharedImage()
+    return () => { cancelled = true }
   }, [showToast])
 
   useEffect(() => {
@@ -761,7 +778,11 @@ export default function Gallery() {
       setSelected((current) => current?.id === image.id ? updated : current)
     }
 
-    return `${window.location.origin}${window.location.pathname}?share=${token}`
+    const shareUrl = new URL(window.location.href)
+    shareUrl.search = ''
+    shareUrl.hash = ''
+    shareUrl.searchParams.set('share', token)
+    return shareUrl.toString()
   }
 
   async function shareImage(image: GalleryImage) {
@@ -795,7 +816,7 @@ export default function Gallery() {
     const updated = { ...image, isPublic: false, shareToken: null }
     setImages((current) => current.map((item) => item.id === image.id ? updated : item))
     setSelected(updated)
-    showToast('Share link revoked. Previously opened image URLs may remain valid for up to one minute.', 4500)
+    showToast('Share link revoked. Previously issued image URLs may remain usable for up to one hour.', 5000)
   }
 
   async function copyShareLink(image: GalleryImage) {
