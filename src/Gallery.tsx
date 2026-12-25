@@ -177,6 +177,33 @@ export default function Gallery() {
   }, [authOpen])
 
   useEffect(() => {
+    const closeTopmostLayer = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (deleteTarget) {
+        if (!deleting) setDeleteTarget(null)
+      } else if (shareDialog) {
+        setShareDialog(null)
+      } else if (signoutConfirmOpen) {
+        if (!signingOut) setSignoutConfirmOpen(false)
+      } else if (authOpen) {
+        if (!authBusy) setAuthOpen(false)
+      } else if (collectionOpen) {
+        setCollectionOpen(false)
+      } else if (uploadOpen) {
+        if (!uploading) setUploadOpen(false)
+      } else if (selected) {
+        setSelected(null)
+      } else {
+        return
+      }
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', closeTopmostLayer)
+    return () => window.removeEventListener('keydown', closeTopmostLayer)
+  }, [deleteTarget, deleting, shareDialog, signoutConfirmOpen, signingOut, authOpen, authBusy, collectionOpen, uploadOpen, uploading, selected])
+
+
+  useEffect(() => {
     let cancelled = false
     void loadLocalImages<GalleryImage>().then((stored) => {
       if (cancelled) return
@@ -512,10 +539,6 @@ export default function Gallery() {
     document.body.style.overflow = 'hidden'
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setSelected(null)
-        return
-      }
       if (event.target instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target.tagName)) return
       if (event.key === 'ArrowLeft' && selectedIndex > 0) setSelected(filtered[selectedIndex - 1])
       if (event.key === 'ArrowRight' && selectedIndex >= 0 && selectedIndex < filtered.length - 1) setSelected(filtered[selectedIndex + 1])
@@ -530,8 +553,15 @@ export default function Gallery() {
   }, [selected, selectedIndex, filtered])
 
   async function addFiles(files: FileList | File[]): Promise<boolean> {
-    const selectedFiles = Array.from(files).filter((file) => file.type.startsWith('image/'))
-    if (!selectedFiles.length) return false
+    const incomingFiles = Array.from(files)
+    const selectedFiles = incomingFiles.filter((file) => ['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+    if (!selectedFiles.length) {
+      showToast('Choose JPEG, PNG, or WebP images to upload.', 3500)
+      return false
+    }
+    if (selectedFiles.length !== incomingFiles.length) {
+      showToast('Some files were skipped. Only JPEG, PNG, and WebP images are supported.', 3500)
+    }
     if (!isCloudConfigured || !supabase) {
       showToast('Cloud uploads are unavailable. Configure Supabase to save images online.', 4500)
       return false
@@ -1303,12 +1333,12 @@ export default function Gallery() {
                   <strong>Drop images here</strong>
                   <span>or click to browse</span>
                   <span className="upload-hint">JPEG, PNG, or WebP · embedded location and camera data removed</span>
-                  <span className="upload-hint">Up to 15 MB selected · stored in your private cloud library</span>
+                  <span className="upload-hint">Original files up to 15 MB · processed uploads under 10 MB</span><span className="upload-hint">Stored in your private cloud library</span>
                 </>
               )}
             </div>
             {uploadError && <p className="upload-error" role="alert">{uploadError}</p>}
-            <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(event) => event.target.files && void addFiles(event.target.files)} />
+            <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={(event) => { const files = event.currentTarget.files; if (files) void addFiles(files); event.currentTarget.value = '' }} />
           </section>
         </div>
       )}
