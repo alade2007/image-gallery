@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
-import { CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Info, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw, Maximize2, Minimize2 } from 'lucide-react'
+import { Check, CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Info, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw, Maximize2, Minimize2, Pencil } from 'lucide-react'
 import './Gallery.css'
 import ThemeToggle from './theme/ThemeToggle'
 import { supabase, isCloudConfigured } from './lib/supabase'
@@ -126,6 +126,9 @@ export default function Gallery() {
   const [query, setQuery] = useState('')
   const [collection, setCollection] = useState('All images')
   const [selected, setSelected] = useState<GalleryImage | null>(null)
+  const [renamingImageId, setRenamingImageId] = useState<string | null>(null)
+  const [imageNameDraft, setImageNameDraft] = useState('')
+  const [renameSaving, setRenameSaving] = useState(false)
   const [shareLoading, setShareLoading] = useState(() => new URLSearchParams(window.location.search).has('share') && !!supabase)
   const [shareFailed, setShareFailed] = useState(() => new URLSearchParams(window.location.search).has('share') && !supabase)
   const [uploadOpen, setUploadOpen] = useState(false)
@@ -188,6 +191,8 @@ export default function Gallery() {
       if (event.key !== 'Escape') return
       if (deleteTarget) {
         if (!deleting) setDeleteTarget(null)
+      } else if (renamingImageId) {
+        if (!renameSaving) setRenamingImageId(null)
       } else if (shareDialog) {
         setShareDialog(null)
       } else if (signoutConfirmOpen) {
@@ -207,7 +212,7 @@ export default function Gallery() {
     }
     window.addEventListener('keydown', closeTopmostLayer)
     return () => window.removeEventListener('keydown', closeTopmostLayer)
-  }, [deleteTarget, deleting, shareDialog, signoutConfirmOpen, signingOut, authOpen, authBusy, collectionOpen, uploadOpen, uploading, selected])
+  }, [deleteTarget, deleting, renamingImageId, renameSaving, shareDialog, signoutConfirmOpen, signingOut, authOpen, authBusy, collectionOpen, uploadOpen, uploading, selected])
 
 
   useEffect(() => {
@@ -1256,6 +1261,57 @@ export default function Gallery() {
 
 
 
+  function beginRenameImage(image: GalleryImage) {
+    if (!image.owned && image.cloud) return
+    setImageNameDraft(image.name)
+    setRenamingImageId(image.id)
+  }
+
+  async function saveImageName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!selected || renamingImageId !== selected.id || renameSaving) return
+
+    const nextName = imageNameDraft.trim().replace(/\s+/g, ' ')
+    if (!nextName) {
+      showToast('Enter a name for this image.', 3000)
+      return
+    }
+    if (nextName.length > 100) {
+      showToast('Image names must be 100 characters or fewer.', 3000)
+      return
+    }
+    if (nextName === selected.name) {
+      setRenamingImageId(null)
+      return
+    }
+
+    setRenameSaving(true)
+    try {
+      if (selected.owned) {
+        if (!supabase || !user) throw new Error('Sign in again to rename this cloud image.')
+        const { error } = await supabase
+          .from('images')
+          .update({ name: nextName })
+          .eq('id', selected.id)
+          .eq('user_id', user.id)
+        if (error) throw error
+      } else {
+        const updatedLocalImages = images.map((image) => image.id === selected.id ? { ...image, name: nextName } : image)
+        await saveLocalImages(updatedLocalImages.filter((image) => !image.cloud))
+      }
+
+      const updated = { ...selected, name: nextName }
+      setImages((current) => current.map((image) => image.id === selected.id ? updated : image))
+      setSelected(updated)
+      setRenamingImageId(null)
+      showToast('Image name updated.', 2600)
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not rename this image.', 4000)
+    } finally {
+      setRenameSaving(false)
+    }
+  }
+
   async function moveImageToCollection(image: GalleryImage, nextCollection: string) {
     if (image.collection === nextCollection) return
     if (supabase && user && image.owned) {
@@ -1661,7 +1717,21 @@ export default function Gallery() {
               {selectedIndex >= 0 && selectedIndex < filtered.length - 1 && <button className="viewer-nav viewer-next" aria-label="Next image" onClick={() => navigatePreview(1)}><ChevronRight size={21}/></button>}
             </div>
             <footer className="viewer-inspector">
-              <div className="viewer-image-info"><div className="viewer-image-icon"><ImagePlus size={18}/></div><div className="viewer-image-copy"><strong title={selected.name}>{selected.name}</strong><span>{previewDimensions?.imageId === selected.id ? `${previewDimensions.width} × ${previewDimensions.height} · ` : ''}{selected.size ? `${Math.round(selected.size / 1024)} KB` : 'Image'}</span></div></div>
+              <div className="viewer-image-info"><div className="viewer-image-icon"><ImagePlus size={18}/></div><div className="viewer-image-copy">
+                {renamingImageId === selected.id ? (
+                  <form className="viewer-rename-form" onSubmit={(event) => void saveImageName(event)}>
+                    <input autoFocus aria-label="Image name" value={imageNameDraft} onChange={(event) => setImageNameDraft(event.target.value)} maxLength={100} disabled={renameSaving}/>
+                    <button type="submit" aria-label="Save image name" title="Save name" disabled={renameSaving || !imageNameDraft.trim()}>{renameSaving ? <LoaderCircle className="spin" size={15}/> : <Check size={15}/>}</button>
+                    <button type="button" aria-label="Cancel renaming" title="Cancel" disabled={renameSaving} onClick={() => setRenamingImageId(null)}><X size={15}/></button>
+                  </form>
+                ) : (
+                  <div className="viewer-image-title-row">
+                    <strong title={selected.name}>{selected.name}</strong>
+                    {(selected.owned || !selected.cloud) && <button type="button" className="viewer-rename-trigger" aria-label="Rename image" title="Rename image" onClick={() => beginRenameImage(selected)}><Pencil size={14}/></button>}
+                  </div>
+                )}
+                <span>{previewDimensions?.imageId === selected.id ? previewDimensions.width + ' × ' + previewDimensions.height + ' · ' : ''}{selected.size ? Math.round(selected.size / 1024) + ' KB' : 'Image'}</span>
+              </div></div>
               {(selected.owned || !selected.cloud) && <label className="viewer-collection-control"><span>COLLECTION</span><select value={selected.collection} onChange={(event) => void moveImageToCollection(selected,event.target.value)}>{[...new Set(['Unsorted',...(user ? cloudCollections : localCollections),...images.map((image) => image.collection)])].map((name) => <option key={name} value={name}>{name}</option>)}</select></label>}
               <div className="viewer-action-group" aria-label="Image actions">
                 <button className="viewer-action" onClick={() => void downloadImage(selected)} title="Download original"><Download size={17}/><span>Download</span></button>
