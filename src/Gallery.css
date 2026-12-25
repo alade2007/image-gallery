@@ -1947,7 +1947,7 @@ body, .app-shell, .main-content { background: var(--gallery-page); color: var(--
 /* Share, confirmation and account dialogs */
 :root[data-theme="dark"] .premium-share-modal,
 :root[data-theme="dark"] .signout-modal,
-:root[data-theme="dark"] .delete-modal {
+:root[data-theme="dark"] .delete-dialog {
   background: #191F2B;
   border-color: #303849;
   color: #F0F2F8;
@@ -1978,4 +1978,22 @@ body, .app-shell, .main-content { background: var(--gallery-page); color: var(--
   background: #202735;
   border-color: #3A465A;
   color: #F0F2F8;
+}
+
+:root[data-theme="dark"] .delete-dialog {
+  background: #191F2B;
+  border-color: #303849;
+  color: #F0F2F8;
+}
+:root[data-theme="dark"] .delete-dialog-heading h2 { color: #F0F2F8; }
+:root[data-theme="dark"] .delete-dialog-heading p { color: #A0AABD; }
+:root[data-theme="dark"] .delete-file-card {
+  background: #202735;
+  border-color: #3A465A;
+  color: #E1E6F0;
+}
+:root[data-theme="dark"] .delete-dialog-close {
+  background: #252E3D;
+  border-color: #3A465A;
+  color: #DCE3EF;
 }
