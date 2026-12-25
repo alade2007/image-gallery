@@ -144,6 +144,7 @@ export default function Gallery() {
   const [collectionOpen, setCollectionOpen] = useState(false)
   const [collectionName, setCollectionName] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<GalleryImage | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [shareDialog, setShareDialog] = useState<{ url: string; title: string } | null>(null)
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null)
@@ -890,6 +891,7 @@ export default function Gallery() {
   }
 
   async function confirmDelete(id: string) {
+    if (deleting) return
     const image = images.find((item) => item.id === id)
     if (!image) {
       setDeleteTarget(null)
@@ -902,36 +904,51 @@ export default function Gallery() {
       return
     }
 
-    if (supabase && user) {
-      const { data, error: lookupError } = await supabase
-        .from('images')
-        .select('storage_path')
-        .eq('id', id)
-        .eq('user_id', user.id)
-        .maybeSingle()
-      if (lookupError) {
-        showToast(lookupError.message, 3000)
-        return
-      }
+    setDeleting(true)
+    try {
+      if (image.owned && supabase && user) {
+        const { data, error: lookupError } = await supabase
+          .from('images')
+          .select('storage_path')
+          .eq('id', id)
+          .eq('user_id', user.id)
+          .maybeSingle()
 
-      if (data?.storage_path) {
-        const { error } = await supabase.storage.from('gallery-images').remove([data.storage_path])
-        if (error) {
-          showToast(error.message, 3000)
+        if (lookupError) throw lookupError
+        if (!data?.storage_path) throw new Error('This image could not be found in your cloud library. Refresh and try again.')
+
+        // Remove the database record first so a failed storage cleanup cannot leave
+        // a visible gallery item pointing to a file that has already been deleted.
+        const { error: deleteError } = await supabase
+          .from('images')
+          .delete()
+          .eq('id', id)
+          .eq('user_id', user.id)
+        if (deleteError) throw deleteError
+
+        const { error: storageError } = await supabase.storage
+          .from('gallery-images')
+          .remove([data.storage_path])
+
+        setImages((current) => current.filter((item) => item.id !== id))
+        setDeleteTarget(null)
+        setSelected((current) => current?.id === id ? null : current)
+        if (storageError) {
+          showToast('Image removed from your gallery, but its stored file could not be cleaned up. Contact support if storage usage does not update.', 6500)
           return
         }
+      } else {
+        setImages((current) => current.filter((item) => item.id !== id))
+        setDeleteTarget(null)
+        setSelected((current) => current?.id === id ? null : current)
       }
-      const { error } = await supabase.from('images').delete().eq('id', id).eq('user_id', user.id)
-      if (error) {
-        showToast(error.message, 3000)
-        return
-      }
-    }
 
-    setImages((current) => current.filter((image) => image.id !== id))
-    setDeleteTarget(null)
-    setSelected(null)
-    showToast('Image deleted', 2400)
+      showToast('Image deleted successfully.', 2600)
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not delete this image. Please try again.', 4500)
+    } finally {
+      setDeleting(false)
+    }
   }
 
   async function toggleFavorite(id: string) {
@@ -1436,14 +1453,33 @@ export default function Gallery() {
       )}
 
       {deleteTarget && (
-        <div className="modal-backdrop" onMouseDown={() => setDeleteTarget(null)}>
-          <section className="signout-modal delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-description" onMouseDown={(event) => event.stopPropagation()}>
-            <div className="signout-icon delete-confirm-icon"><Trash2 size={20} /></div>
-            <h2 id="delete-title">Delete “{deleteTarget.name}”?</h2>
-            <p id="delete-description">This permanently removes the image from your gallery and cloud storage. This action cannot be undone.</p>
-            <div className="signout-actions">
-              <button className="signout-cancel" onClick={() => setDeleteTarget(null)}>Cancel</button>
-              <button className="signout-confirm delete-confirm" onClick={() => void confirmDelete(deleteTarget.id)}><Trash2 size={17} />Delete image</button>
+        <div className="modal-backdrop delete-confirm-backdrop" onMouseDown={() => { if (!deleting) setDeleteTarget(null) }}>
+          <section className="delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-description" aria-busy={deleting} onMouseDown={(event) => event.stopPropagation()}>
+            <div className="delete-dialog-top">
+              <span className="delete-dialog-icon"><Trash2 size={20} /></span>
+              <button type="button" className="delete-dialog-close" aria-label="Close delete confirmation" disabled={deleting} onClick={() => setDeleteTarget(null)}><X size={18} /></button>
+            </div>
+            <div className="delete-dialog-heading">
+              <span className="delete-eyebrow">PERMANENT ACTION</span>
+              <h2 id="delete-title">Delete this image?</h2>
+              <p id="delete-description">You are about to remove this image from your {deleteTarget.owned ? 'cloud gallery and storage' : 'device gallery'}. This action cannot be undone.</p>
+            </div>
+            <div className="delete-file-card">
+              <div className="delete-file-thumb">
+                {deleteTarget.url ? <img src={deleteTarget.url} alt="" /> : <ImageOff size={22} />}
+              </div>
+              <div className="delete-file-details">
+                <strong title={deleteTarget.name}>{deleteTarget.name}</strong>
+                <span>{deleteTarget.type || 'Image'}{deleteTarget.size ? ` · ${deleteTarget.size >= 1024 * 1024 ? `${(deleteTarget.size / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(deleteTarget.size / 1024))} KB`}` : ''}</span>
+                <small>{deleteTarget.owned ? 'Cloud image · permanently deleted' : 'Stored on this device'}</small>
+              </div>
+            </div>
+            <div className="delete-warning"><span><Trash2 size={15}/></span><p>Deleting this image cannot be reversed. Make sure you no longer need it.</p></div>
+            <div className="delete-dialog-actions">
+              <button type="button" className="delete-cancel-button" disabled={deleting} onClick={() => setDeleteTarget(null)}>Keep image</button>
+              <button type="button" className="delete-confirm-button" disabled={deleting} onClick={() => void confirmDelete(deleteTarget.id)}>
+                {deleting ? <><LoaderCircle className="spin" size={17}/> Deleting…</> : <><Trash2 size={17}/> Delete permanently</>}
+              </button>
             </div>
           </section>
         </div>
