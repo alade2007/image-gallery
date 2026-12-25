@@ -1001,8 +1001,8 @@ button {
   --luma-control-border: rgba(255,255,255,.14);
   --luma-control-focus: #8e7be9;
 }
-.gallery-shell input:not([type="file"]),
-.gallery-shell select,
+.app-shell input:not([type="file"]),
+.app-shell select,
 .modal-backdrop input:not([type="file"]),
 .modal-backdrop select,
 .modal-backdrop textarea {
@@ -1021,18 +1021,18 @@ button {
   line-height: 1.35;
   transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
 }
-.gallery-shell input::placeholder,
+.app-shell input::placeholder,
 .modal-backdrop input::placeholder,
 .modal-backdrop textarea::placeholder { color: #8992a2; opacity: 1; }
-.gallery-shell input:focus,
-.gallery-shell select:focus,
+.app-shell input:focus,
+.app-shell select:focus,
 .modal-backdrop input:focus,
 .modal-backdrop select:focus,
 .modal-backdrop textarea:focus {
   border-color: #8e7be9;
   box-shadow: 0 0 0 3px rgba(142,123,233,.18);
 }
-.gallery-shell select,
+.app-shell select,
 .modal-backdrop select,
 .viewer-collection-control select {
   appearance: none;
@@ -1163,5 +1163,5 @@ button {
 }
 @media (prefers-reduced-motion: reduce) {
   .preview-copy-confirmation { animation: none; }
-  .gallery-shell input, .gallery-shell select, .modal-backdrop input, .modal-backdrop select { transition: none; }
+  .app-shell input, .app-shell select, .modal-backdrop input, .modal-backdrop select { transition: none; }
 }
