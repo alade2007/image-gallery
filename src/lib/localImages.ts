@@ -3,7 +3,7 @@ const STORE_NAME = 'kv'
 const IMAGES_KEY = 'images'
 const LEGACY_KEY = 'luma.gallery.images'
 
-type LocalImage = { cloud?: boolean }
+type LocalImage = { cloud?: boolean; url?: string; localBlob?: Blob }
 
 function run<T>(
   mode: IDBTransactionMode,
@@ -47,12 +47,29 @@ function run<T>(
 }
 
 export async function saveLocalImages<T>(images: T[]): Promise<void> {
-  await run('readwrite', (store) => store.put(images, IMAGES_KEY))
+  const persistentImages = await Promise.all(images.map(async (value) => {
+    const image = value as T & LocalImage
+    if (image.localBlob instanceof Blob) {
+      return { ...image, url: '', localBlob: image.localBlob }
+    }
+    if (typeof image.url === 'string' && image.url.startsWith('blob:')) {
+      const response = await fetch(image.url)
+      if (!response.ok) throw new Error('Could not preserve a device-only image.')
+      const localBlob = await response.blob()
+      return { ...image, url: '', localBlob }
+    }
+    return image
+  }))
+  await run('readwrite', (store) => store.put(persistentImages, IMAGES_KEY))
 }
 
 export async function loadLocalImages<T extends LocalImage>(): Promise<T[]> {
   const stored = await run<T[] | undefined>('readonly', (store) => store.get(IMAGES_KEY))
-  if (stored !== undefined) return stored
+  if (stored !== undefined) {
+    return stored.map((image) => image.localBlob instanceof Blob
+      ? { ...image, url: URL.createObjectURL(image.localBlob) }
+      : image)
+  }
 
   let legacy: T[]
   try {
@@ -63,5 +80,5 @@ export async function loadLocalImages<T extends LocalImage>(): Promise<T[]> {
 
   await saveLocalImages(legacy)
   localStorage.removeItem(LEGACY_KEY)
-  return legacy
+  return loadLocalImages<T>()
 }
