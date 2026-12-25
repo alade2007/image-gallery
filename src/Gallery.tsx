@@ -579,8 +579,8 @@ export default function Gallery() {
       showToast(`Choose files smaller than ${rawLimit} MB before metadata cleanup.`, 3500)
       return false
     }
-    if (selectedFiles.length > 12) {
-      showToast('Upload up to 12 images at a time.', 3000)
+    if (selectedFiles.length > 20) {
+      showToast('Upload up to 20 images at a time.', 3000)
       return false
     }
     const uploadCollection = !['All images', 'Favorites'].includes(collection) ? collection : 'Unsorted'
