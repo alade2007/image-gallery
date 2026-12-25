@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
-import { useAuth } from '../auth/AuthProvider'
+import { useAuth } from '../auth/useAuth'
 import { navigate } from '../auth/navigation'
 
 export default function ProtectedRoute({ children }: { children: ReactNode }) {
