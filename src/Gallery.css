@@ -1501,6 +1501,37 @@ button {
     width: min(420px, calc(100vw - 24px))
 }
 
+.share-modal {
+    width: min(480px, calc(100vw - 32px))
+}
+
+.share-dialog-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 14px
+}
+
+.share-dialog-actions button {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 0
+}
+
+.share-dialog-actions .auth-switch {
+    border: 1px solid #e4e1f4;
+    border-radius: 9px
+}
+
+.share-dialog-note {
+    margin: 14px 0 0;
+    color: #929aaa;
+    font-size: 12px;
+    line-height: 1.5
+}
+
 @media(max-width:420px) {
     .sidebar {
         height: calc(64px + env(safe-area-inset-bottom));
