@@ -1765,3 +1765,57 @@ button {
     padding-block: 8px;
   }
 }
+
+
+/* Luma dark theme — gallery surfaces and controls */
+:root[data-theme="dark"] body,
+:root[data-theme="dark"] .app-shell { background: #10131b; color: #dce2ed; }
+:root[data-theme="dark"] .sidebar { background: #171c26; border-color: #2c3443; }
+:root[data-theme="dark"] .brand { color: #f1f3f8; }
+:root[data-theme="dark"] .nav-item { color: #a3adbf; }
+:root[data-theme="dark"] .nav-item:hover { background: #222a39; }
+:root[data-theme="dark"] .nav-item.active { background: #302b4b; color: #c5b9ff; }
+:root[data-theme="dark"] .new-collection,
+:root[data-theme="dark"] .profile small { color: #9ca8bb; }
+:root[data-theme="dark"] .storage-card { background: #202735; border-color: #354052; }
+:root[data-theme="dark"] .storage-card strong,
+:root[data-theme="dark"] .profile strong { color: #e5eaf3; }
+:root[data-theme="dark"] .main-content { background: #10131b; }
+:root[data-theme="dark"] .topbar h1 { color: #f0f2f8; }
+:root[data-theme="dark"] .topbar p { color: #929db0; }
+:root[data-theme="dark"] .search-box,
+:root[data-theme="dark"] .icon-button { background: #1b2230; border-color: #354052; color: #c0cada; }
+:root[data-theme="dark"] .search-box input { color: #eef2f8; }
+:root[data-theme="dark"] .gallery-card { background: #202735; }
+:root[data-theme="dark"] .empty-state h2 { color: #eef1f7; }
+:root[data-theme="dark"] .empty-state p { color: #a0aabd; }
+:root[data-theme="dark"] .empty-icon { background: #302b4b; color: #b9aaff; }
+:root[data-theme="dark"] .account-menu { background: #1b2230; border-color: #354052; color: #e8edf5; }
+:root[data-theme="dark"] .account-menu-user strong { color: #eef2f8; }
+:root[data-theme="dark"] .account-menu-note { color: #9ca8bb; }
+:root[data-theme="dark"] .account-menu-divider { background: #354052; }
+:root[data-theme="dark"] .modal-backdrop { background: rgba(3,6,12,.72); }
+:root[data-theme="dark"] .upload-modal,
+:root[data-theme="dark"] .auth-modal,
+:root[data-theme="dark"] .share-modal,
+:root[data-theme="dark"] .collection-modal { background: #191f2b; color: #e8edf5; border: 1px solid #354052; }
+:root[data-theme="dark"] .upload-modal h2,
+:root[data-theme="dark"] .auth-modal h2,
+:root[data-theme="dark"] .share-modal h2 { color: #f0f2f8; }
+:root[data-theme="dark"] .upload-modal header p,
+:root[data-theme="dark"] .auth-modal header p { color: #a0aabd; }
+:root[data-theme="dark"] .dropzone { border-color: #46536a; background: #1d2634; color: #aeb9ca; }
+:root[data-theme="dark"] .dropzone strong { color: #edf1f7; }
+:root[data-theme="dark"] .upload-modal header button,
+:root[data-theme="dark"] .auth-modal header button { background: #293344; color: #dbe2ee; }
+:root[data-theme="dark"] .modal-backdrop input:not([type="file"]),
+:root[data-theme="dark"] .modal-backdrop select,
+:root[data-theme="dark"] .modal-backdrop textarea { background-color: #202a39; border-color: #46536a; color: #f0f3f8; }
+:root[data-theme="dark"] .modal-backdrop label { color: #c5cede; }
+:root[data-theme="dark"] .account-menu-settings { background: #292641; border-color: #49416f; color: #c9c0ff; }
+:root[data-theme="dark"] .account-menu-settings:hover { background: #353052; }
+:root[data-theme="dark"] .theme-toggle { color: #e6d58c; }
+.theme-toggle { flex: 0 0 38px; }
+@media (max-width: 620px) {
+  .top-actions .theme-toggle { width: 40px; min-width: 40px; height: 40px; }
+}
