@@ -908,7 +908,7 @@ export default function Gallery() {
     const updated = { ...image, isPublic: false, shareToken: null }
     setImages((current) => current.map((item) => item.id === image.id ? updated : item))
     setSelected(updated)
-    showToast('Share link revoked. Previously opened image URLs may remain valid for up to one minute.', 4500)
+    showToast('Share link revoked. Previously issued image URLs may remain valid for up to one hour.', 4500)
   }
 
   async function copyShareLink(image: GalleryImage) {
@@ -1546,7 +1546,7 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
     >
       {!loaded && !failed && <div className="image-skeleton" aria-label="Loading image"><div className="skeleton-shimmer" /></div>}
       {failed ? (
-        <div className="image-load-error"><ImageOff size={20} /><span>Image unavailable</span><small>Storage file missing</small></div>
+        <div className="image-load-error"><ImageOff size={20} /><span>Image unavailable</span><small>Open the preview to retry loading</small></div>
       ) : (
         <img
           src={image.url}
