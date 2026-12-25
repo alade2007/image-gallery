@@ -135,6 +135,7 @@ export default function Gallery() {
   const [uploadStatus, setUploadStatus] = useState('')
   const [toast, setToast] = useState('')
   const [user, setUser] = useState<User | null>(null)
+  const [localSyncing, setLocalSyncing] = useState(false)
   const [authOpen, setAuthOpen] = useState(false)
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
@@ -157,6 +158,7 @@ export default function Gallery() {
   const lightboxRef = useRef<HTMLElement>(null)
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const storageMenuRef = useRef<HTMLDivElement>(null)
+  const localMigrationUserRef = useRef<string | null>(null)
   const toastTimer = useRef<number | undefined>(undefined)
 
   const closeAuthModal = () => {
@@ -283,6 +285,8 @@ export default function Gallery() {
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
       setUser(session?.user ?? null)
       if (!session?.user) {
+        localMigrationUserRef.current = null
+        setLocalSyncing(false)
         setCloudLoading(false)
         setImages((current) => current.filter((image) => !image.owned))
         setSelected((current) => current?.owned ? null : current)
@@ -516,6 +520,177 @@ export default function Gallery() {
 
     void loadUserImages()
   }, [user, urlRefresh, showToast])
+
+  useEffect(() => {
+    if (!user || !localReady || localFailed || !supabase) return
+    if (localMigrationUserRef.current === user.id) return
+
+    const localImages = images.filter((image) => !image.cloud)
+    if (!localImages.length && !localCollections.length) {
+      localMigrationUserRef.current = user.id
+      return
+    }
+
+    const client = supabase
+    localMigrationUserRef.current = user.id
+    setLocalSyncing(true)
+
+    void (async () => {
+      const migratedIds = new Set<string>()
+      const migratedImages: GalleryImage[] = []
+      let failedCount = 0
+
+      try {
+        const collectionNames = Array.from(new Set([
+          ...localCollections,
+          ...localImages.map((image) => image.collection).filter(Boolean),
+        ])).filter((name) => !['All images', 'Favorites'].includes(name))
+
+        for (const name of collectionNames) {
+          const { error } = await client.from('collections').upsert(
+            { user_id: user.id, name },
+            { onConflict: 'user_id,name', ignoreDuplicates: true },
+          )
+          if (error) throw new Error(`Could not sync collection “${name}”: ${error.message}`)
+        }
+
+        for (const image of localImages) {
+          if (localMigrationUserRef.current !== user.id) return
+
+          let cloudId = image.id
+          if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cloudId)) {
+            cloudId = crypto.randomUUID()
+          }
+
+          const { data: existing, error: lookupError } = await client
+            .from('images')
+            .select('id,name,storage_path,share_token,size_bytes,mime_type,favorite,collection,created_at,is_public,metadata_stripped')
+            .eq('id', cloudId)
+            .eq('user_id', user.id)
+            .maybeSingle()
+          if (lookupError) {
+            failedCount += 1
+            continue
+          }
+
+          let storagePath = existing?.storage_path ?? ''
+          let mimeType = existing?.mime_type ?? image.type
+          let sizeBytes = existing?.size_bytes ?? image.size
+          let imageName = existing?.name ?? image.name
+          let signedUrl = ''
+
+          if (existing) {
+            const { data: signed, error: signedError } = await client.storage
+              .from('gallery-images')
+              .createSignedUrl(storagePath, URL_LIFETIME_SECONDS)
+            if (signedError || !signed?.signedUrl) {
+              failedCount += 1
+              continue
+            }
+            signedUrl = signed.signedUrl
+          } else {
+            try {
+              let blob = image.localBlob
+              if (!(blob instanceof Blob)) {
+                const response = await fetch(image.url)
+                if (!response.ok) throw new Error('Could not read the device image.')
+                blob = await response.blob()
+              }
+              if (!blob.size || blob.size > 50 * 1024 * 1024) {
+                throw new Error('The device image is empty or exceeds the 50 MB limit.')
+              }
+
+              mimeType = image.type || blob.type || 'image/jpeg'
+              sizeBytes = blob.size
+              imageName = image.name
+              const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg'
+              storagePath = buildUserStoragePath(user.id, extension)
+
+              const { error: uploadError } = await client.storage
+                .from('gallery-images')
+                .upload(storagePath, blob, { contentType: mimeType, cacheControl: '3600', upsert: false })
+              if (uploadError) throw uploadError
+
+              const createdAt = Number.isNaN(Date.parse(image.createdAt)) ? undefined : image.createdAt
+              const { error: insertError } = await client.from('images').insert({
+                id: cloudId,
+                user_id: user.id,
+                name: imageName,
+                storage_path: storagePath,
+                collection: image.collection || 'Unsorted',
+                favorite: image.favorite,
+                size_bytes: sizeBytes,
+                mime_type: mimeType,
+                is_public: false,
+                metadata_stripped: image.metadataStripped ?? true,
+                ...(createdAt ? { created_at: createdAt } : {}),
+              })
+
+              if (insertError) {
+                await client.storage.from('gallery-images').remove([storagePath])
+                throw insertError
+              }
+
+              const { data: signed, error: signedError } = await client.storage
+                .from('gallery-images')
+                .createSignedUrl(storagePath, URL_LIFETIME_SECONDS)
+              if (signedError || !signed?.signedUrl) throw new Error('Image was uploaded, but its secure preview URL could not be created.')
+              signedUrl = signed.signedUrl
+            } catch {
+              failedCount += 1
+              continue
+            }
+          }
+
+          migratedIds.add(image.id)
+          migratedImages.push({
+            ...image,
+            id: cloudId,
+            name: imageName,
+            url: signedUrl,
+            size: sizeBytes,
+            type: mimeType,
+            cloud: true,
+            owned: true,
+            storagePath,
+            localBlob: undefined,
+            isPublic: existing?.is_public ?? false,
+            shareToken: existing?.share_token ?? null,
+            metadataStripped: existing?.metadata_stripped ?? image.metadataStripped ?? true,
+          })
+        }
+
+        if (localMigrationUserRef.current !== user.id) return
+
+        const remainingLocal = images.filter((image) => !image.cloud && !migratedIds.has(image.id))
+        await saveLocalImages(remainingLocal)
+        setImages((current) => {
+          const migrated = new Set(migratedIds)
+          const currentLocal = current.filter((image) => !image.cloud && !migrated.has(image.id))
+          const currentCloudIds = new Set(current.filter((image) => image.cloud).map((image) => image.id))
+          return [
+            ...migratedImages.filter((image) => !currentCloudIds.has(image.id)),
+            ...current.filter((image) => image.cloud),
+            ...currentLocal,
+          ]
+        })
+
+        if (migratedIds.size && failedCount) {
+          showToast(`Synced ${migratedIds.size} device image(s). ${failedCount} remain on this device; refresh to retry.`, 6000)
+        } else if (migratedIds.size) {
+          showToast(`Synced ${migratedIds.size} device image(s) to your private cloud gallery.`, 4500)
+        } else if (failedCount) {
+          showToast(`${failedCount} device image(s) could not be synced. They remain safely on this device.`, 6000)
+        } else {
+          showToast('Your device collections are now available in your cloud account.', 3500)
+        }
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : 'Could not sync your device library. Your local images are safe.', 6000)
+      } finally {
+        if (localMigrationUserRef.current === user.id) setLocalSyncing(false)
+      }
+    })()
+  }, [user, localReady, localFailed, images, localCollections, showToast])
 
   const collections = useMemo(() => {
     const names = Array.from(new Set([...(user ? cloudCollections : localCollections), ...images.map((image) => image.collection).filter(Boolean)]))
@@ -1278,12 +1453,12 @@ export default function Gallery() {
               aria-controls="storage-details-menu"
               onClick={() => setStorageMenuOpen((open) => !open)}
             >
-              <span className="storage-card-copy"><strong>Library storage</strong><small>{images.filter((image) => image.cloud).length} synced · {images.filter((image) => !image.cloud).length} on this device</small></span>
+              <span className="storage-card-copy"><strong>Library storage</strong><small>{localSyncing ? 'Syncing device images…' : `${images.filter((image) => image.cloud).length} synced · ${images.filter((image) => !image.cloud).length} on this device`}</small></span>
               <ChevronDown className="storage-chevron" size={16} />
             </button>
             {storageMenuOpen && (
               <section className="storage-menu" id="storage-details-menu" aria-label="Library storage details">
-                <div className="storage-menu-heading"><span className="storage-menu-icon"><Grid2X2 size={15} /></span><div><strong>Your library</strong><small>{user ? 'Private cloud workspace' : 'This browser’s workspace'}</small></div></div>
+                <div className="storage-menu-heading"><span className="storage-menu-icon"><Grid2X2 size={15} /></span><div><strong>Your library</strong><small>{localSyncing ? 'Moving device images into your account' : user ? 'Private cloud workspace' : 'This browser’s workspace'}</small></div></div>
                 <div className="storage-menu-stats">
                   <div><strong>{images.filter((image) => image.cloud).length}</strong><span>Cloud images</span></div>
                   <div><strong>{images.filter((image) => !image.cloud).length}</strong><span>Device images</span></div>
