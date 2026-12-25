@@ -142,6 +142,7 @@ export default function Gallery() {
   const [authBusy, setAuthBusy] = useState(false)
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin')
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const [storageMenuOpen, setStorageMenuOpen] = useState(false)
   const [signoutConfirmOpen, setSignoutConfirmOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [collectionOpen, setCollectionOpen] = useState(false)
@@ -155,6 +156,7 @@ export default function Gallery() {
   const fileInput = useRef<HTMLInputElement>(null)
   const lightboxRef = useRef<HTMLElement>(null)
   const accountMenuRef = useRef<HTMLDivElement>(null)
+  const storageMenuRef = useRef<HTMLDivElement>(null)
   const toastTimer = useRef<number | undefined>(undefined)
 
   const closeAuthModal = () => {
@@ -251,6 +253,24 @@ export default function Gallery() {
       document.removeEventListener('keydown', closeOnEscape)
     }
   }, [accountMenuOpen])
+
+  useEffect(() => {
+    if (!storageMenuOpen) return
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!storageMenuRef.current?.contains(event.target as Node)) setStorageMenuOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setStorageMenuOpen(false)
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [storageMenuOpen])
 
   useEffect(() => {
     if (!supabase) return
@@ -1249,10 +1269,34 @@ export default function Gallery() {
         </button>
 
         <div className="sidebar-footer">
-          <button className="storage-card">
-            <span><strong>Cloud library</strong><small>{images.filter((image) => image.cloud).length} synced · {images.filter((image) => !image.cloud).length} on this device</small></span>
-            <ChevronDown size={16} />
-          </button>
+          <div className="storage-menu-anchor" ref={storageMenuRef}>
+            <button
+              className={`storage-card ${storageMenuOpen ? 'active' : ''}`}
+              type="button"
+              aria-expanded={storageMenuOpen}
+              aria-haspopup="true"
+              aria-controls="storage-details-menu"
+              onClick={() => setStorageMenuOpen((open) => !open)}
+            >
+              <span className="storage-card-copy"><strong>Library storage</strong><small>{images.filter((image) => image.cloud).length} synced · {images.filter((image) => !image.cloud).length} on this device</small></span>
+              <ChevronDown className="storage-chevron" size={16} />
+            </button>
+            {storageMenuOpen && (
+              <section className="storage-menu" id="storage-details-menu" aria-label="Library storage details">
+                <div className="storage-menu-heading"><span className="storage-menu-icon"><Grid2X2 size={15} /></span><div><strong>Your library</strong><small>{user ? 'Private cloud workspace' : 'This browser’s workspace'}</small></div></div>
+                <div className="storage-menu-stats">
+                  <div><strong>{images.filter((image) => image.cloud).length}</strong><span>Cloud images</span></div>
+                  <div><strong>{images.filter((image) => !image.cloud).length}</strong><span>Device images</span></div>
+                </div>
+                <p>{user ? 'Your cloud images are linked to your account. Device-only images stay in this browser until you move them to the cloud.' : 'Your images are stored in this browser. Sign in to use private cloud storage and access your library across devices.'}</p>
+                {user ? (
+                  <button type="button" className="storage-menu-action" onClick={() => { setStorageMenuOpen(false); navigate('/account') }}>Manage account <ChevronRight size={15} /></button>
+                ) : isCloudConfigured ? (
+                  <button type="button" className="storage-menu-action" onClick={() => { setStorageMenuOpen(false); setAuthOpen(true) }}>Sign in to sync <ChevronRight size={15} /></button>
+                ) : <span className="storage-menu-unavailable">Cloud sync is not configured</span>}
+              </section>
+            )}
+          </div>
           <div className="profile">
             <span className="avatar">{user?.email?.slice(0, 2).toUpperCase() ?? 'YOU'}</span>
             <span><strong>{user?.email ?? 'Personal gallery'}</strong><small>{user ? 'Synced workspace' : isCloudConfigured ? 'Cloud ready' : 'Local workspace'}</small></span>
