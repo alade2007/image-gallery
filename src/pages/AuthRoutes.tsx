@@ -92,10 +92,8 @@ export function AccountPage() {
   const [passwordVisible, setPasswordVisible] = useState(false)
 
   useEffect(() => {
-    if (!supabase || !user) {
-      setStatsLoading(false)
-      return
-    }
+    // ProtectedRoute guarantees an authenticated user before this page mounts.
+    if (!supabase || !user) return
     let active = true
     async function loadStats() {
       setStatsLoading(true)
