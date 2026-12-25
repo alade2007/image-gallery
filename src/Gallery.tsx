@@ -5,6 +5,7 @@ import { CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, 
 import './Gallery.css'
 import { supabase, isCloudConfigured } from './lib/supabase'
 import { loadLocalImages, saveLocalImages } from './lib/localImages'
+import { navigate } from './auth/navigation'
 
 type GalleryImage = {
   id: string
@@ -1236,6 +1237,9 @@ export default function Gallery() {
                       <span><strong>{user.email}</strong><small>Private, synced library</small></span>
                     </div>
                     <div className="account-menu-divider" />
+                    <button className="account-signout" role="menuitem" onClick={() => { setAccountMenuOpen(false); navigate("/account") }}>
+                      <UserRound size={16} /> Account settings
+                    </button>
                     <p className="account-menu-note">Signing out removes this browser’s cloud session. Your account and uploaded images stay in Supabase.</p>
                     <button className="account-signout" role="menuitem" onClick={() => { setAccountMenuOpen(false); setSignoutConfirmOpen(true) }}>
                       <LogOut size={16} /> Sign out
