@@ -27,6 +27,30 @@ const URL_LIFETIME_SECONDS = 60 * 60
 const URL_REFRESH_MS = 50 * 60 * 1000
 const LOCAL_COLLECTIONS_KEY = 'luma.gallery.local-collections'
 
+async function copyTextToClipboard(value: string): Promise<void> {
+  if (navigator.clipboard?.writeText && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(value)
+      return
+    } catch {
+      // Fall through to the legacy copy method for browsers that deny clipboard access.
+    }
+  }
+
+  const textarea = document.createElement('textarea')
+  textarea.value = value
+  textarea.setAttribute('readonly', '')
+  textarea.style.position = 'fixed'
+  textarea.style.opacity = '0'
+  textarea.style.pointerEvents = 'none'
+  document.body.append(textarea)
+  textarea.select()
+  textarea.setSelectionRange(0, textarea.value.length)
+  const copied = document.execCommand('copy')
+  textarea.remove()
+  if (!copied) throw new Error('Your browser blocked clipboard access. Copy the link from the address bar instead.')
+}
+
 function buildUserStoragePath(userId: string, extension: string): string {
   const safeExtension = extension.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg'
   return `${userId}/${crypto.randomUUID()}.${safeExtension}`
@@ -798,14 +822,22 @@ export default function Gallery() {
     const url = await createShareLink(image)
     if (!url) return
 
-    try {
-      if (navigator.share) await navigator.share({ title: image.name, url })
-      else {
-        await navigator.clipboard.writeText(url)
-        showToast('Share link copied', 2600)
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: image.name, text: `View ${image.name}`, url })
+        showToast('Share link sent', 2600)
+        return
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+        // If the native share sheet is unavailable or fails, copy the link instead.
       }
-    } catch {
-      // Native share sheets can be dismissed without an error requiring action.
+    }
+
+    try {
+      await copyTextToClipboard(url)
+      showToast('Share link copied. Paste it anywhere to share this image.', 3500)
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not share this image. Please copy the link from your browser address bar.', 4500)
     }
   }
 
@@ -832,10 +864,10 @@ export default function Gallery() {
     const url = await createShareLink(image)
     if (!url) return
     try {
-      await navigator.clipboard.writeText(url)
-      showToast('Share link copied', 2600)
-    } catch {
-      showToast('Clipboard access is unavailable in this browser.', 3000)
+      await copyTextToClipboard(url)
+      showToast('Image link copied. Open it in another browser to test sharing.', 3500)
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not copy the image link.', 4500)
     }
   }
 
