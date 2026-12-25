@@ -5,7 +5,7 @@ import { Check, CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Gr
 import './Gallery.css'
 import ThemeToggle from './theme/ThemeToggle'
 import { supabase, isCloudConfigured } from './lib/supabase'
-import { loadLocalImages, saveLocalImages } from './lib/localImages'
+import { clearCloudImageThumbnails, deleteImageThumbnail, loadImageThumbnail, loadLocalImages, saveImageThumbnail, saveLocalImages } from './lib/localImages'
 import { navigate } from './auth/navigation'
 
 type GalleryImage = {
@@ -29,6 +29,36 @@ type GalleryImage = {
 const URL_LIFETIME_SECONDS = 60 * 60
 const URL_REFRESH_MS = 50 * 60 * 1000
 const LOCAL_COLLECTIONS_KEY = 'luma.gallery.local-collections'
+
+async function createImageThumbnail(source: Blob | HTMLImageElement, originalSize: number): Promise<Blob | null> {
+  if (originalSize < 180 * 1024) return null
+
+  let bitmap: ImageBitmap | null = null
+  try {
+    if (source instanceof Blob) bitmap = await createImageBitmap(source)
+
+    const width = bitmap?.width ?? (source as HTMLImageElement).naturalWidth
+    const height = bitmap?.height ?? (source as HTMLImageElement).naturalHeight
+    if (!width || !height || Math.max(width, height) <= 640) return null
+
+    const scale = 640 / Math.max(width, height)
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(width * scale))
+    canvas.height = Math.max(1, Math.round(height * scale))
+    const context = canvas.getContext('2d')
+    if (!context) return null
+
+    context.drawImage(bitmap ?? source as HTMLImageElement, 0, 0, canvas.width, canvas.height)
+    const thumbnail = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, 'image/webp', 0.76)
+    })
+    return thumbnail && thumbnail.size < originalSize ? thumbnail : null
+  } catch {
+    return null
+  } finally {
+    bitmap?.close()
+  }
+}
 
 async function copyTextToClipboard(value: string): Promise<void> {
   if (navigator.clipboard?.writeText && window.isSecureContext) {
@@ -163,6 +193,7 @@ export default function Gallery() {
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const storageMenuRef = useRef<HTMLDivElement>(null)
   const localMigrationUserRef = useRef<string | null>(null)
+  const authenticatedUserIdRef = useRef<string | null>(null)
   const toastTimer = useRef<number | undefined>(undefined)
 
   useEffect(() => {
@@ -293,6 +324,11 @@ export default function Gallery() {
       if (!sessionUser) setCloudLoading(false)
     })
     const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      const nextUserId = session?.user?.id ?? null
+      if (authenticatedUserIdRef.current && authenticatedUserIdRef.current !== nextUserId) {
+        void clearCloudImageThumbnails().catch(() => {})
+      }
+      authenticatedUserIdRef.current = nextUserId
       setUser(session?.user ?? null)
       if (!session?.user) {
         localMigrationUserRef.current = null
@@ -654,6 +690,10 @@ export default function Gallery() {
             }
           }
 
+          const localThumbnail = await loadImageThumbnail(`local:${image.id}`).catch(() => null)
+          if (localThumbnail) {
+            await saveImageThumbnail(`cloud:${user.id}:${cloudId}`, localThumbnail).catch(() => {})
+          }
           migratedIds.add(image.id)
           migratedImages.push({
             ...image,
@@ -814,8 +854,11 @@ export default function Gallery() {
           if (file.size > 50 * 1024 * 1024) {
             throw new Error('The processed image exceeds the 50 MB limit. Try a smaller image.')
           }
+          const id = crypto.randomUUID()
+          const thumbnail = await createImageThumbnail(file, file.size)
+          if (thumbnail) await saveImageThumbnail(`local:${id}`, thumbnail).catch(() => {})
           additions.push({
-            id: crypto.randomUUID(),
+            id,
             name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
             url: URL.createObjectURL(file),
             localBlob: file,
@@ -890,6 +933,8 @@ export default function Gallery() {
           if (file.size > 50 * 1024 * 1024) throw new Error('The processed image exceeds the 50 MB upload limit. Try a smaller image.')
 
           const id = crypto.randomUUID()
+          const thumbnail = await createImageThumbnail(file, file.size)
+          if (thumbnail) await saveImageThumbnail(`cloud:${user.id}:${id}`, thumbnail).catch(() => {})
           const extension = file.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg'
           const storagePath = buildUserStoragePath(user.id, extension)
           const { error: uploadError } = await client.storage
@@ -1244,6 +1289,7 @@ export default function Gallery() {
         setImages((current) => current.filter((item) => item.id !== id))
         setDeleteTarget(null)
         setSelected((current) => current?.id === id ? null : current)
+        await deleteImageThumbnail(`cloud:${user.id}:${id}`).catch(() => {})
         if (storageError) {
           showToast('Image removed from your gallery, but its stored file could not be cleaned up. Contact support if storage usage does not update.', 6500)
           return
@@ -1254,6 +1300,7 @@ export default function Gallery() {
         setSelected((current) => current?.id === id ? null : current)
       }
 
+      if (!image.owned) await deleteImageThumbnail(`local:${id}`).catch(() => {})
       showToast('Image deleted successfully.', 2600)
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not delete this image. Please try again.', 4500)
@@ -1631,6 +1678,7 @@ export default function Gallery() {
                 key={image.id}
                 image={image}
                 index={index}
+                thumbnailCacheKey={image.owned && user ? `cloud:${user.id}:${image.id}` : `local:${image.id}`}
                 onOpen={setSelected}
                 onFavorite={toggleFavorite}
               />
@@ -1873,15 +1921,79 @@ export default function Gallery() {
   )
 }
 
-function GalleryCard({ image, index, onOpen, onFavorite }: {
+function GalleryCard({ image, index, thumbnailCacheKey, onOpen, onFavorite }: {
   image: GalleryImage
   index: number
+  thumbnailCacheKey: string
   onOpen: (image: GalleryImage) => void
   onFavorite: (id: string) => void
 }) {
   const [loaded, setLoaded] = useState(false)
+  const [thumbnailResolved, setThumbnailResolved] = useState(false)
+  const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null)
+  const [corsEnabled, setCorsEnabled] = useState(true)
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
-  const failed = !image.url || failedUrl === image.url
+  const thumbnailUrlRef = useRef<string | null>(null)
+  const thumbnailGenerationStarted = useRef(false)
+  const mountedRef = useRef(true)
+  const failed = thumbnailResolved && (!image.url || failedUrl === image.url)
+
+  useEffect(() => {
+    let active = true
+    mountedRef.current = true
+    void loadImageThumbnail(thumbnailCacheKey).then((thumbnail) => {
+      if (!active) return
+      if (thumbnail) {
+        const objectUrl = URL.createObjectURL(thumbnail)
+        thumbnailUrlRef.current = objectUrl
+        setThumbnailUrl(objectUrl)
+      }
+      setThumbnailResolved(true)
+    }).catch(() => {
+      if (active) setThumbnailResolved(true)
+    })
+
+    return () => {
+      active = false
+      mountedRef.current = false
+      if (thumbnailUrlRef.current) URL.revokeObjectURL(thumbnailUrlRef.current)
+      thumbnailUrlRef.current = null
+    }
+  }, [thumbnailCacheKey])
+
+  function handleImageLoad(event: React.SyntheticEvent<HTMLImageElement>) {
+    setLoaded(true)
+    if (thumbnailUrl || thumbnailGenerationStarted.current) return
+    thumbnailGenerationStarted.current = true
+    const loadedImage = event.currentTarget
+    void createImageThumbnail(loadedImage, image.size).then(async (thumbnail) => {
+      if (!thumbnail || !mountedRef.current || thumbnailUrlRef.current) return
+      await saveImageThumbnail(thumbnailCacheKey, thumbnail).catch(() => {})
+      if (!mountedRef.current || thumbnailUrlRef.current) return
+      const objectUrl = URL.createObjectURL(thumbnail)
+      thumbnailUrlRef.current = objectUrl
+      setThumbnailUrl(objectUrl)
+    })
+  }
+
+  function handleImageError() {
+    if (thumbnailUrl) {
+      if (thumbnailUrlRef.current === thumbnailUrl) {
+        URL.revokeObjectURL(thumbnailUrl)
+        thumbnailUrlRef.current = null
+      }
+      setThumbnailUrl(null)
+      setLoaded(false)
+      return
+    }
+    if (corsEnabled) {
+      setCorsEnabled(false)
+      setLoaded(false)
+      return
+    }
+    setFailedUrl(image.url)
+    setLoaded(true)
+  }
 
   return (
     <article
@@ -1898,18 +2010,19 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
         }
       }}
     >
-      {!loaded && !failed && <div className="image-skeleton" aria-label="Loading image"><div className="skeleton-shimmer" /></div>}
+      {(!loaded || !thumbnailResolved) && !failed && <div className="image-skeleton" aria-label="Loading image"><div className="skeleton-shimmer" /></div>}
       {failed ? (
         <div className="image-load-error"><ImageOff size={20} /><span>Image unavailable</span><small>Open the preview to retry loading</small></div>
-      ) : (
+      ) : thumbnailResolved && (
         <img
-          src={image.url}
+          src={thumbnailUrl ?? image.url}
           alt={image.name}
+          crossOrigin={corsEnabled ? 'anonymous' : undefined}
           loading={index < 4 ? 'eager' : 'lazy'}
           decoding="async"
           fetchPriority={index < 2 ? 'high' : 'auto'}
-          onLoad={() => setLoaded(true)}
-          onError={() => { setFailedUrl(image.url); setLoaded(true) }}
+          onLoad={handleImageLoad}
+          onError={handleImageError}
           className={loaded ? 'loaded' : ''}
         />
       )}
