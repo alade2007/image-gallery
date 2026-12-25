@@ -42,3 +42,5 @@
 .account-route-signout:disabled{opacity:.6}
 .account-route-note{margin:12px 0 0;color:#969eac;font-size:10px;line-height:1.6;text-align:center}
 @media(max-width:520px){.auth-route-page{padding:14px}.auth-route-card,.account-route-card{border-radius:16px}.account-route-page{padding-inline:14px}.account-route-card{margin-top:8vh}}
+
+.account-menu-settings{width:100%;min-height:40px;display:flex;align-items:center;gap:9px;padding:0 11px;border:1px solid #e7e4f5;border-radius:9px;background:#f8f7ff;color:#6252b5;font-size:12px;font-weight:700;text-align:left;margin-bottom:10px}.account-menu-settings:hover{border-color:#d4cdf2;background:#f1efff}
