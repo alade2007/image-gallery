@@ -574,7 +574,7 @@ export default function Gallery() {
     }
 
     const client = supabase
-    const rawLimit = 15
+    const rawLimit = 50
     if (selectedFiles.some((file) => file.size > rawLimit * 1024 * 1024)) {
       showToast(`Choose files smaller than ${rawLimit} MB before metadata cleanup.`, 3500)
       return false
@@ -607,7 +607,7 @@ export default function Gallery() {
           currentStage = `Uploading image ${index + 1} of ${preparedFiles.length} to your cloud gallery`
           setUploadStatus(currentStage)
           const file = preparedFiles[index]
-          if (file.size > 10 * 1024 * 1024) throw new Error('Please choose images smaller than 10 MB.')
+          if (file.size > 50 * 1024 * 1024) throw new Error('The processed image exceeds the 50 MB upload limit. Try a smaller image.')
 
           const id = crypto.randomUUID()
           const extension = file.name.split('.').pop()?.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg'
@@ -1334,7 +1334,7 @@ export default function Gallery() {
                   <strong>Drop images here</strong>
                   <span>or click to browse</span>
                   <span className="upload-hint">JPEG, PNG, or WebP · embedded location and camera data removed</span>
-                  <span className="upload-hint">Original files up to 15 MB · processed uploads under 10 MB</span><span className="upload-hint">Stored in your private cloud library</span>
+                  <span className="upload-hint">Images up to 50 MB per file</span><span className="upload-hint">Stored in your private cloud library</span>
                 </>
               )}
             </div>
