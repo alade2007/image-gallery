@@ -554,6 +554,8 @@ export default function Gallery() {
           if (error) throw new Error(`Could not sync collection “${name}”: ${error.message}`)
         }
 
+        setCloudCollections((current) => Array.from(new Set([...current, ...collectionNames])))
+
         for (const image of localImages) {
           if (localMigrationUserRef.current !== user.id) return
 
