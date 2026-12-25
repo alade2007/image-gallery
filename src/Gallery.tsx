@@ -1,5 +1,5 @@
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties, FormEvent } from 'react'
+import type { CSSProperties, FormEvent, SyntheticEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { Check, CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Info, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw, Maximize2, Minimize2, Pencil } from 'lucide-react'
 import './Gallery.css'
@@ -1961,7 +1961,7 @@ function GalleryCard({ image, index, thumbnailCacheKey, onOpen, onFavorite }: {
     }
   }, [thumbnailCacheKey])
 
-  function handleImageLoad(event: React.SyntheticEvent<HTMLImageElement>) {
+  function handleImageLoad(event: SyntheticEvent<HTMLImageElement>) {
     setLoaded(true)
     if (thumbnailUrl || thumbnailGenerationStarted.current) return
     thumbnailGenerationStarted.current = true
