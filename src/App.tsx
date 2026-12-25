@@ -4,6 +4,7 @@ import { useAuth } from './auth/useAuth'
 import ProtectedRoute from './components/ProtectedRoute'
 import { LoginPage, AccountPage } from './pages/AuthRoutes'
 import Gallery from './Gallery'
+import { ThemeProvider } from './theme/ThemeContext'
 
 function AppRoutes() {
   const [pathname, setPathname] = useState(window.location.pathname)
@@ -24,5 +25,5 @@ function AppRoutes() {
 }
 
 export default function App() {
-  return <AuthProvider><AppRoutes /></AuthProvider>
+  return <ThemeProvider><AuthProvider><AppRoutes /></AuthProvider></ThemeProvider>
 }

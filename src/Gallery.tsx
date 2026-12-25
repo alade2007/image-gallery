@@ -3,6 +3,7 @@ import type { CSSProperties, FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Info, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw, Maximize2, Minimize2 } from 'lucide-react'
 import './Gallery.css'
+import ThemeToggle from './theme/ThemeToggle'
 import { supabase, isCloudConfigured } from './lib/supabase'
 import { loadLocalImages, saveLocalImages } from './lib/localImages'
 import { navigate } from './auth/navigation'
@@ -22,6 +23,7 @@ type GalleryImage = {
   owned?: boolean
   metadataStripped?: boolean
   storagePath?: string
+  localBlob?: Blob
 }
 
 const URL_LIFETIME_SECONDS = 60 * 60
@@ -140,6 +142,7 @@ export default function Gallery() {
   const [authBusy, setAuthBusy] = useState(false)
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin')
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
+  const [storageMenuOpen, setStorageMenuOpen] = useState(false)
   const [signoutConfirmOpen, setSignoutConfirmOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [collectionOpen, setCollectionOpen] = useState(false)
@@ -153,6 +156,7 @@ export default function Gallery() {
   const fileInput = useRef<HTMLInputElement>(null)
   const lightboxRef = useRef<HTMLElement>(null)
   const accountMenuRef = useRef<HTMLDivElement>(null)
+  const storageMenuRef = useRef<HTMLDivElement>(null)
   const toastTimer = useRef<number | undefined>(undefined)
 
   const closeAuthModal = () => {
@@ -249,6 +253,24 @@ export default function Gallery() {
       document.removeEventListener('keydown', closeOnEscape)
     }
   }, [accountMenuOpen])
+
+  useEffect(() => {
+    if (!storageMenuOpen) return
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!storageMenuRef.current?.contains(event.target as Node)) setStorageMenuOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setStorageMenuOpen(false)
+    }
+
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [storageMenuOpen])
 
   useEffect(() => {
     if (!supabase) return
@@ -577,13 +599,74 @@ export default function Gallery() {
     if (selectedFiles.length !== incomingFiles.length) {
       showToast('Some files were skipped. Only JPEG, PNG, and WebP images are supported.', 3500)
     }
-    if (!isCloudConfigured || !supabase) {
-      showToast('Cloud uploads are unavailable. Configure Supabase to save images online.', 4500)
+    if (selectedFiles.length > 20) {
+      showToast('Upload up to 20 images at a time.', 3000)
       return false
     }
+    if (selectedFiles.some((file) => file.size > 50 * 1024 * 1024)) {
+      showToast('Choose files smaller than 50 MB.', 3500)
+      return false
+    }
+
     if (!user) {
-      setAuthOpen(true)
-      showToast('Sign in before uploading to your cloud gallery.', 3500)
+      if (!localReady || localFailed) {
+        showToast('Device storage is not ready. Refresh and try again before adding images.', 4500)
+        return false
+      }
+      const localCollection = !['All images', 'Favorites'].includes(collection) ? collection : 'Unsorted'
+      setUploading(true)
+      setUploadError('')
+      setUploadProgress(2)
+      setUploadStatus('Preparing images for this device')
+      try {
+        const additions: GalleryImage[] = []
+        for (let index = 0; index < selectedFiles.length; index += 1) {
+          setUploadStatus(`Preparing image ${index + 1} of ${selectedFiles.length}`)
+          setUploadProgress(10 + Math.round((index / selectedFiles.length) * 80))
+          const file = await stripImageMetadata(selectedFiles[index])
+          if (file.size > 50 * 1024 * 1024) {
+            throw new Error('The processed image exceeds the 50 MB limit. Try a smaller image.')
+          }
+          additions.push({
+            id: crypto.randomUUID(),
+            name: file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '),
+            url: URL.createObjectURL(file),
+            localBlob: file,
+            size: file.size,
+            type: file.type,
+            createdAt: new Date().toISOString(),
+            favorite: false,
+            collection: localCollection,
+            cloud: false,
+            owned: false,
+            metadataStripped: true,
+          })
+        }
+        await saveLocalImages([...additions, ...images.filter((image) => !image.cloud)])
+        setImages((current) => [...additions, ...current])
+        setUploadProgress(100)
+        setUploadStatus('Saved on this device')
+        showToast(`${additions.length} ${additions.length === 1 ? 'image' : 'images'} saved on this device`, 3000)
+        window.setTimeout(() => {
+          setUploading(false)
+          setUploadOpen(false)
+          setUploadProgress(0)
+          setUploadStatus('')
+        }, 420)
+        return true
+      } catch (error) {
+        setUploading(false)
+        setUploadProgress(0)
+        setUploadStatus('')
+        const message = error instanceof Error ? error.message : 'Could not save images on this device.'
+        setUploadError(message)
+        showToast(message, 6500)
+        return false
+      }
+    }
+
+    if (!isCloudConfigured || !supabase) {
+      showToast('Cloud uploads are unavailable. Check your Supabase configuration.', 4500)
       return false
     }
 
@@ -591,10 +674,6 @@ export default function Gallery() {
     const rawLimit = 50
     if (selectedFiles.some((file) => file.size > rawLimit * 1024 * 1024)) {
       showToast(`Choose files smaller than ${rawLimit} MB before metadata cleanup.`, 3500)
-      return false
-    }
-    if (selectedFiles.length > 20) {
-      showToast('Upload up to 20 images at a time.', 3000)
       return false
     }
     const uploadCollection = !['All images', 'Favorites'].includes(collection) ? collection : 'Unsorted'
@@ -1098,14 +1177,6 @@ export default function Gallery() {
   }
 
   function openUpload() {
-    if (!isCloudConfigured || !supabase) {
-      showToast('Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY before uploading to cloud.', 4500)
-      return
-    }
-    if (!user) {
-      setAuthOpen(true)
-      return
-    }
     setUploadOpen(true)
   }
 
@@ -1198,10 +1269,34 @@ export default function Gallery() {
         </button>
 
         <div className="sidebar-footer">
-          <button className="storage-card">
-            <span><strong>Cloud library</strong><small>{images.filter((image) => image.cloud).length} synced · {images.filter((image) => !image.cloud).length} on this device</small></span>
-            <ChevronDown size={16} />
-          </button>
+          <div className="storage-menu-anchor" ref={storageMenuRef}>
+            <button
+              className={`storage-card ${storageMenuOpen ? 'active' : ''}`}
+              type="button"
+              aria-expanded={storageMenuOpen}
+              aria-haspopup="true"
+              aria-controls="storage-details-menu"
+              onClick={() => setStorageMenuOpen((open) => !open)}
+            >
+              <span className="storage-card-copy"><strong>Library storage</strong><small>{images.filter((image) => image.cloud).length} synced · {images.filter((image) => !image.cloud).length} on this device</small></span>
+              <ChevronDown className="storage-chevron" size={16} />
+            </button>
+            {storageMenuOpen && (
+              <section className="storage-menu" id="storage-details-menu" aria-label="Library storage details">
+                <div className="storage-menu-heading"><span className="storage-menu-icon"><Grid2X2 size={15} /></span><div><strong>Your library</strong><small>{user ? 'Private cloud workspace' : 'This browser’s workspace'}</small></div></div>
+                <div className="storage-menu-stats">
+                  <div><strong>{images.filter((image) => image.cloud).length}</strong><span>Cloud images</span></div>
+                  <div><strong>{images.filter((image) => !image.cloud).length}</strong><span>Device images</span></div>
+                </div>
+                <p>{user ? 'Your cloud images are linked to your account. Device-only images stay in this browser until you move them to the cloud.' : 'Your images are stored in this browser. Sign in to use private cloud storage and access your library across devices.'}</p>
+                {user ? (
+                  <button type="button" className="storage-menu-action" onClick={() => { setStorageMenuOpen(false); navigate('/account') }}>Manage account <ChevronRight size={15} /></button>
+                ) : isCloudConfigured ? (
+                  <button type="button" className="storage-menu-action" onClick={() => { setStorageMenuOpen(false); setAuthOpen(true) }}>Sign in to sync <ChevronRight size={15} /></button>
+                ) : <span className="storage-menu-unavailable">Cloud sync is not configured</span>}
+              </section>
+            )}
+          </div>
           <div className="profile">
             <span className="avatar">{user?.email?.slice(0, 2).toUpperCase() ?? 'YOU'}</span>
             <span><strong>{user?.email ?? 'Personal gallery'}</strong><small>{user ? 'Synced workspace' : isCloudConfigured ? 'Cloud ready' : 'Local workspace'}</small></span>
@@ -1216,6 +1311,7 @@ export default function Gallery() {
             <p>{filtered.length} {filtered.length === 1 ? 'image' : 'images'}</p>
           </div>
           <div className="top-actions">
+            <ThemeToggle />
             <label className="search-box">
               <Search size={17} />
               <input aria-label="Search images" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search images" />
@@ -1282,9 +1378,9 @@ export default function Gallery() {
         ) : filtered.length === 0 ? (
           <section className="empty-state">
             <div className="empty-icon"><ImagePlus size={28} /></div>
-            <h2>{!isCloudConfigured ? 'Connect your cloud gallery' : !user ? 'Sign in to your cloud gallery' : 'Your cloud gallery is ready'}</h2>
-            <p>{!isCloudConfigured ? 'Configure Supabase to save images online and access them across devices.' : !user ? 'Sign in to upload and sync images across your devices.' : 'Upload images to keep them in your private cloud gallery.'}</p>
-            <button className="upload-button" onClick={openUpload}><Upload size={17} /> {user ? 'Upload your first image' : 'Continue to cloud upload'}</button>
+            <h2>{user ? 'Your cloud gallery is ready' : 'Your gallery starts here'}</h2>
+            <p>{user ? 'Upload images to keep them in your private cloud library.' : 'Add images to this browser for free. Sign in whenever you want to sync across devices.'}</p>
+            <button className="upload-button" onClick={openUpload}><Upload size={17} /> {user ? 'Upload your first image' : 'Add your first images'}</button>
           </section>
         ) : (
           <section className="gallery-grid">
@@ -1304,7 +1400,7 @@ export default function Gallery() {
       {uploadOpen && (
         <div className="modal-backdrop" onMouseDown={() => setUploadOpen(false)}>
           <section className="upload-modal" role="dialog" aria-modal="true" aria-labelledby="upload-title" onMouseDown={(event) => event.stopPropagation()}>
-            <header><div><h2 id="upload-title">Upload to cloud</h2><p>Your private images sync across your devices.</p></div><button type="button" aria-label="Close upload dialog" disabled={uploading} onClick={() => setUploadOpen(false)}><X size={18} /></button></header>
+            <header><div><h2 id="upload-title">{user ? 'Upload to cloud' : 'Add images to your gallery'}</h2><p>{user ? 'Your private images sync across your devices.' : 'Images are stored only in this browser. Sign in to sync them across devices.'}</p></div><button type="button" aria-label="Close upload dialog" disabled={uploading} onClick={() => setUploadOpen(false)}><X size={18} /></button></header>
             <div
               role="button"
               tabIndex={uploading ? -1 : 0}
@@ -1336,7 +1432,7 @@ export default function Gallery() {
                   <strong>Drop images here</strong>
                   <span>or click to browse</span>
                   <span className="upload-hint">JPEG, PNG, or WebP · embedded location and camera data removed</span>
-                  <span className="upload-hint">Images up to 50 MB per file</span><span className="upload-hint">Stored in your private cloud library</span>
+                  <span className="upload-hint">Images up to 50 MB per file</span><span className="upload-hint">{user ? 'Stored in your private cloud library' : 'Stored privately in this browser'}</span>
                 </>
               )}
             </div>
