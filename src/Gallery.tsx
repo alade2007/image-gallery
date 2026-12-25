@@ -1941,6 +1941,7 @@ function GalleryCard({ image, index, thumbnailCacheKey, onOpen, onFavorite }: {
 
   useEffect(() => {
     let active = true
+    let observer: IntersectionObserver | null = null
     mountedRef.current = true
 
     const resolveThumbnail = () => {
@@ -1961,7 +1962,7 @@ function GalleryCard({ image, index, thumbnailCacheKey, onOpen, onFavorite }: {
     if (!card || !('IntersectionObserver' in window)) {
       resolveThumbnail()
     } else {
-      const observer = new IntersectionObserver((entries) => {
+      observer = new IntersectionObserver((entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
           observer.disconnect()
           resolveThumbnail()
@@ -1972,6 +1973,7 @@ function GalleryCard({ image, index, thumbnailCacheKey, onOpen, onFavorite }: {
 
     return () => {
       active = false
+      observer?.disconnect()
       mountedRef.current = false
       if (thumbnailUrlRef.current) URL.revokeObjectURL(thumbnailUrlRef.current)
       thumbnailUrlRef.current = null
