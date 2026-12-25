@@ -1001,8 +1001,6 @@ button {
   --luma-control-border: rgba(255,255,255,.14);
   --luma-control-focus: #8e7be9;
 }
-.app-shell input:not([type="file"]),
-.app-shell select,
 .modal-backdrop input:not([type="file"]),
 .modal-backdrop select,
 .modal-backdrop textarea {
@@ -1021,11 +1019,8 @@ button {
   line-height: 1.35;
   transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
 }
-.app-shell input::placeholder,
 .modal-backdrop input::placeholder,
 .modal-backdrop textarea::placeholder { color: #8992a2; opacity: 1; }
-.app-shell input:focus,
-.app-shell select:focus,
 .modal-backdrop input:focus,
 .modal-backdrop select:focus,
 .modal-backdrop textarea:focus {
@@ -1163,5 +1158,150 @@ button {
 }
 @media (prefers-reduced-motion: reduce) {
   .preview-copy-confirmation { animation: none; }
-  .app-shell input, .app-shell select, .modal-backdrop input, .modal-backdrop select { transition: none; }
+  .modal-backdrop input, .modal-backdrop select, .modal-backdrop textarea { transition: none; }
+}
+
+
+/* Confirmation dialogs, account popover, and global feedback */
+.account-menu-anchor { position: relative; }
+.account-menu {
+  position: absolute;
+  z-index: 70;
+  top: calc(100% + 11px);
+  right: 0;
+  width: min(310px, calc(100vw - 28px));
+  padding: 13px;
+  border: 1px solid #e7e9f0;
+  border-radius: 15px;
+  background: #fff;
+  color: #252b39;
+  box-shadow: 0 18px 55px rgba(25,31,48,.18);
+  animation: account-menu-enter .16s ease-out both;
+}
+.account-menu-user { display:flex; align-items:center; gap:10px; min-width:0; padding:3px 2px 12px; }
+.account-menu-user > span:last-child { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.account-menu-user strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#242a37; font-size:12px; }
+.account-menu-user small { color:#9299a8; font-size:10px; }
+.account-menu-divider { height:1px; margin:0 -1px 11px; background:#edf0f4; }
+.account-menu-note { margin:0 1px 12px; color:#788192; font-size:11px; line-height:1.55; }
+.account-signout { display:flex; align-items:center; gap:9px; width:100%; min-height:40px; padding:0 11px; border:1px solid #f0dfe2; border-radius:9px; background:#fff7f8; color:#bd4658; font-size:12px; font-weight:700; text-align:left; }
+.account-signout:hover { border-color:#e9b9c0; background:#fff0f2; }
+@keyframes account-menu-enter { from { opacity:0; transform:translateY(-5px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
+
+.toast {
+  position: fixed;
+  z-index: 150;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  display:flex;
+  align-items:center;
+  gap:10px;
+  width:max-content;
+  max-width:min(440px, calc(100vw - 32px));
+  padding:13px 16px;
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:12px;
+  background:#202633;
+  color:#f5f7fb;
+  box-shadow:0 16px 44px rgba(16,22,34,.28);
+  font-size:12px;
+  line-height:1.45;
+  overflow-wrap:anywhere;
+  animation:toast-enter .2s ease-out both;
+}
+.toast svg { flex:0 0 auto; color:#83d8a0; }
+@keyframes toast-enter { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+
+.signout-modal {
+  box-sizing:border-box;
+  width:min(430px, calc(100vw - 30px));
+  padding:26px;
+  border:1px solid #e8eaf0;
+  border-radius:18px;
+  background:#fff;
+  color:#272d3b;
+  box-shadow:0 28px 85px rgba(16,22,34,.25);
+}
+.signout-icon {
+  width:46px;
+  height:46px;
+  display:grid;
+  place-items:center;
+  margin-bottom:17px;
+  border:1px solid #f1dfe2;
+  border-radius:14px;
+  background:#fff4f5;
+  color:#c44f60;
+}
+.signout-modal h2 { margin:0 0 8px; color:#252b38; font-size:20px; font-weight:750; letter-spacing:-.035em; }
+.signout-modal > p { margin:0; color:#747d8e; font-size:12px; line-height:1.65; }
+.signout-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:23px; }
+.signout-actions button { min-height:42px; padding:0 14px; border-radius:9px; font-size:12px; font-weight:700; }
+.signout-cancel { border:1px solid #e5e8ef; background:#fff; color:#586174; }
+.signout-cancel:hover { background:#f7f8fb; }
+.signout-confirm { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid #c94f60; background:#c94f60; color:#fff; }
+.signout-confirm:hover { border-color:#ad3d4e; background:#ad3d4e; }
+.signout-actions button:disabled { opacity:.58; cursor:not-allowed; }
+
+.delete-confirm-backdrop { z-index:110; background:rgba(12,15,23,.66); backdrop-filter:blur(9px); }
+.delete-dialog {
+  box-sizing:border-box;
+  width:min(470px, calc(100vw - 28px));
+  max-height:min(88dvh, 720px);
+  overflow:auto;
+  padding:clamp(19px, 3vw, 27px);
+  border:1px solid #e7e9ef;
+  border-radius:20px;
+  background:#fff;
+  color:#262c39;
+  box-shadow:0 30px 100px rgba(8,12,20,.34);
+  animation:delete-dialog-enter .2s ease-out both;
+}
+@keyframes delete-dialog-enter { from { opacity:0; transform:translateY(8px) scale(.985); } to { opacity:1; transform:translateY(0) scale(1); } }
+.delete-dialog-top { display:flex; align-items:center; justify-content:space-between; margin-bottom:18px; }
+.delete-dialog-icon { width:46px; height:46px; display:grid; place-items:center; border:1px solid #f2d9dd; border-radius:14px; background:#fff1f2; color:#c44859; }
+.delete-dialog-close { width:36px; height:36px; display:grid; place-items:center; border:1px solid #eceef3; border-radius:10px; background:#fff; color:#81899a; }
+.delete-dialog-close:hover { background:#f7f8fb; color:#343b49; }
+.delete-dialog-heading { margin-bottom:19px; }
+.delete-eyebrow { color:#c04c5c; font-size:9px; font-weight:850; letter-spacing:.15em; }
+.delete-dialog-heading h2 { margin:7px 0 8px; color:#242a37; font-size:23px; font-weight:780; letter-spacing:-.045em; }
+.delete-dialog-heading p { margin:0; color:#737d8e; font-size:12px; line-height:1.65; }
+.delete-file-card { display:flex; align-items:center; gap:13px; min-width:0; padding:11px; border:1px solid #e9ebf1; border-radius:13px; background:#f8f9fc; }
+.delete-file-thumb { width:64px; height:64px; flex:0 0 64px; display:grid; place-items:center; overflow:hidden; border:1px solid #e5e8ef; border-radius:9px; background:#eceff5; color:#8d96a7; }
+.delete-file-thumb img { display:block; width:100%; height:100%; object-fit:cover; }
+.delete-file-details { display:flex; flex-direction:column; gap:5px; min-width:0; }
+.delete-file-details strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#303747; font-size:12px; }
+.delete-file-details span { color:#7e8797; font-size:10px; }
+.delete-file-details small { color:#a0a7b4; font-size:9px; }
+.delete-warning { display:flex; align-items:flex-start; gap:9px; margin-top:14px; padding:11px 12px; border:1px solid #f2e2d9; border-radius:10px; background:#fff9f5; }
+.delete-warning > span { flex:0 0 auto; color:#bd6c43; }
+.delete-warning p { margin:0; color:#8b6654; font-size:10px; line-height:1.55; }
+.delete-dialog-actions { display:flex; justify-content:flex-end; gap:9px; margin-top:22px; }
+.delete-dialog-actions button { min-height:43px; display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:0 14px; border-radius:9px; font-size:11px; font-weight:750; }
+.delete-cancel-button { border:1px solid #e4e7ee; background:#fff; color:#596274; }
+.delete-cancel-button:hover { background:#f7f8fb; }
+.delete-confirm-button { border:1px solid #c74859; background:#c74859; color:#fff; box-shadow:0 5px 14px rgba(199,72,89,.16); }
+.delete-confirm-button:hover:not(:disabled) { border-color:#aa3547; background:#aa3547; }
+.delete-dialog-actions button:disabled, .delete-dialog-close:disabled { opacity:.58; cursor:not-allowed; }
+
+.auth-submit { min-height:46px; border:1px solid #6854d1; border-radius:10px; background:linear-gradient(135deg,#7966df,#5c49c4); color:#fff; font-size:13px; font-weight:750; }
+.auth-submit:hover:not(:disabled) { filter:brightness(1.06); }
+.auth-submit:disabled { opacity:.6; cursor:wait; }
+.auth-switch { width:100%; margin-top:17px; padding:9px 4px; border:0; background:transparent; color:#6e5bd0; font-size:11px; font-weight:700; }
+.auth-switch:hover { color:#4f3db4; text-decoration:underline; }
+
+@media (max-width:620px) {
+  .account-menu { right:-48px; width:min(300px, calc(100vw - 20px)); }
+  .toast { right:12px; bottom:max(12px, env(safe-area-inset-bottom)); max-width:calc(100vw - 24px); padding:11px 13px; }
+  .delete-dialog { width:100%; max-height:calc(100dvh - 24px); border-radius:17px; }
+  .delete-dialog-heading h2 { font-size:21px; }
+}
+@media (max-width:380px) {
+  .delete-dialog-actions { flex-direction:column-reverse; }
+  .delete-dialog-actions button { width:100%; }
+  .signout-actions { flex-direction:column-reverse; }
+  .signout-actions button { width:100%; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .account-menu, .toast, .delete-dialog { animation:none; }
 }
