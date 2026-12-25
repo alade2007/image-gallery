@@ -1891,3 +1891,91 @@ body, .app-shell, .main-content { background: var(--gallery-page); color: var(--
 }
 .theme-toggle { color: var(--gallery-text-secondary); }
 :root[data-theme="dark"] .theme-toggle { color: #F0C96A; }
+
+
+/* Theme-aware image inspector: keep the viewing canvas cinematic and dark,
+   while the information panel and its controls follow the selected app theme. */
+:root[data-theme="light"] .premium-viewer .viewer-inspector {
+  background: #FFFFFF;
+  border-top-color: #E6E9F0;
+}
+:root[data-theme="light"] .premium-viewer .viewer-image-icon {
+  background: #F1EEFF;
+  border-color: #E6E0FF;
+  color: #6951D5;
+}
+:root[data-theme="light"] .premium-viewer .viewer-image-copy strong { color: #202535; }
+:root[data-theme="light"] .premium-viewer .viewer-image-copy span,
+:root[data-theme="light"] .premium-viewer .viewer-collection-control>span { color: #667085; }
+:root[data-theme="light"] .premium-viewer .viewer-collection-control select {
+  background: #F7F8FC;
+  border-color: #E6E9F0;
+  color: #202535;
+}
+:root[data-theme="light"] .premium-viewer .viewer-action-group .viewer-action {
+  background: #F1F3F8;
+  border-color: #E6E9F0;
+  color: #465064;
+}
+:root[data-theme="light"] .premium-viewer .viewer-action-group .viewer-action:hover {
+  background: #F1EEFF;
+  border-color: #D8D0FF;
+  color: #5841C3;
+}
+:root[data-theme="dark"] .premium-viewer .viewer-inspector {
+  background: #191F2B;
+  border-top-color: #303849;
+}
+:root[data-theme="dark"] .premium-viewer .viewer-image-copy strong { color: #F0F2F8; }
+:root[data-theme="dark"] .premium-viewer .viewer-image-copy span,
+:root[data-theme="dark"] .premium-viewer .viewer-collection-control>span { color: #A0AABD; }
+:root[data-theme="dark"] .premium-viewer .viewer-collection-control select,
+:root[data-theme="dark"] .premium-viewer .viewer-action-group .viewer-action {
+  background: #252E3D;
+  border-color: #3A465A;
+  color: #E1E6F0;
+}
+:root[data-theme="dark"] .premium-viewer .viewer-action-group .viewer-action:hover {
+  background: #302B4B;
+  border-color: #62558F;
+  color: #C4B9FF;
+}
+/* The standalone shared-image viewer keeps the same neutral dark canvas. */
+:root[data-theme="light"] .lightbox:not(.premium-viewer),
+:root[data-theme="dark"] .lightbox:not(.premium-viewer) { background: #111827; color: #F1F5F9; }
+
+/* Share, confirmation and account dialogs */
+:root[data-theme="dark"] .premium-share-modal,
+:root[data-theme="dark"] .signout-modal,
+:root[data-theme="dark"] .delete-modal {
+  background: #191F2B;
+  border-color: #303849;
+  color: #F0F2F8;
+}
+:root[data-theme="dark"] .share-modal-heading h2,
+:root[data-theme="dark"] .signout-modal h2,
+:root[data-theme="dark"] .delete-modal h2 { color: #F0F2F8; }
+:root[data-theme="dark"] .share-modal-heading p,
+:root[data-theme="dark"] .signout-modal p,
+:root[data-theme="dark"] .delete-modal p { color: #A0AABD; }
+:root[data-theme="dark"] .share-link-card,
+:root[data-theme="dark"] .share-link-field {
+  background: #202735;
+  border-color: #3A465A;
+  color: #E1E6F0;
+}
+:root[data-theme="dark"] .share-link-field input { color: #E1E6F0; }
+:root[data-theme="dark"] .toast { background: #202735; border-color: #3A465A; color: #F0F2F8; }
+:root[data-theme="light"] .toast { background: #202633; color: #F5F7FB; }
+:root[data-theme="dark"] .toast svg { color: #B0A1FF; }
+
+/* Native select menus and form controls inherit the chosen color scheme. */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="dark"] .premium-share-modal input,
+:root[data-theme="dark"] .premium-share-modal textarea,
+:root[data-theme="dark"] .signout-modal input {
+  background: #202735;
+  border-color: #3A465A;
+  color: #F0F2F8;
+}
