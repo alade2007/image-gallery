@@ -9,6 +9,7 @@ import { useAuth } from '../auth/useAuth'
 import { navigate, safeReturnPath } from '../auth/navigation'
 import { supabase } from '../lib/supabase'
 import './AuthRoutes.css'
+import ThemeToggle from '../theme/ThemeToggle'
 
 type AccountStats = {
   images: number
@@ -60,7 +61,7 @@ export function LoginPage() {
     } finally { setBusy(false) }
   }
 
-  return <main className="auth-route-page"><section className="auth-route-card">
+  return <main className="auth-route-page"><section className="auth-route-card"><div className="auth-theme-toggle"><ThemeToggle /></div>
     <a className="auth-back-link" href="/" onClick={(event) => { event.preventDefault(); navigate('/') }}><ArrowLeft size={15} /> Back to local gallery</a>
     <div className="auth-route-brand"><span><Grid2X2 size={19} /></span><strong>Luma</strong></div>
     <div className="auth-route-heading"><span className="auth-route-eyebrow">YOUR PRIVATE WORKSPACE</span><h1>{mode === 'signup' ? 'Create your account' : 'Welcome back'}</h1><p>{mode === 'signup' ? 'Create an account to securely sync your images across devices.' : 'Sign in to access your cloud gallery and account settings.'}</p></div>
@@ -152,6 +153,7 @@ export function AccountPage() {
     <header className="account-route-topbar">
       <button type="button" onClick={() => navigate('/')}><ArrowLeft size={16} /> Back to gallery</button>
       <div className="auth-route-brand"><span><Grid2X2 size={18} /></span><strong>Luma</strong></div>
+      <ThemeToggle />
       <button className="account-route-refresh" type="button" onClick={() => window.location.reload()} aria-label="Refresh account dashboard"><RefreshCw size={15} /> Refresh</button>
     </header>
 
