@@ -103,3 +103,51 @@
 .account-dashboard-footnote{display:flex;align-items:center;justify-content:center;gap:7px;margin:20px 0 0;color:#9aa2af;font-size:9px}
 @media(max-width:760px){.account-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.account-dashboard-grid{grid-template-columns:1fr}}
 @media(max-width:520px){.account-route-page{padding:0 14px 36px}.account-route-topbar{height:66px}.account-route-topbar>button,.account-route-refresh{padding:0 8px;font-size:10px}.account-route-topbar .auth-route-brand{font-size:15px}.account-dashboard{margin-top:22px}.account-dashboard-heading{align-items:flex-start;flex-direction:column}.account-panel{padding:16px}.account-metric-card{padding:14px}.account-metric-card>strong{font-size:24px}}
+
+
+/* Persistent light/dark theme support */
+:root[data-theme="dark"] .auth-route-page,
+:root[data-theme="dark"] .account-route-page {
+  color: #e7eaf2;
+  background: radial-gradient(ellipse at 50% 0%, #292344 0, transparent 48%), #10131b;
+}
+:root[data-theme="dark"] .auth-route-card,
+:root[data-theme="dark"] .account-route-card,
+:root[data-theme="dark"] .account-metric-card,
+:root[data-theme="dark"] .account-panel {
+  background: #191e29;
+  border-color: #303849;
+  box-shadow: 0 20px 65px rgba(0,0,0,.24);
+}
+:root[data-theme="dark"] .auth-route-brand,
+:root[data-theme="dark"] .auth-route-heading h1,
+:root[data-theme="dark"] .account-route-card h1,
+:root[data-theme="dark"] .account-dashboard-heading h1,
+:root[data-theme="dark"] .account-metric-card>strong,
+:root[data-theme="dark"] .account-panel-heading h2,
+:root[data-theme="dark"] .account-profile-row>div strong,
+:root[data-theme="dark"] .account-info-list strong,
+:root[data-theme="dark"] .account-cloud-summary strong { color: #f0f2f8; }
+:root[data-theme="dark"] .auth-route-heading p,
+:root[data-theme="dark"] .account-route-intro,
+:root[data-theme="dark"] .account-dashboard-heading p,
+:root[data-theme="dark"] .account-metric-top,
+:root[data-theme="dark"] .account-panel-heading p,
+:root[data-theme="dark"] .account-info-list span,
+:root[data-theme="dark"] .account-profile-row>div small,
+:root[data-theme="dark"] .account-cloud-summary small { color: #a0aabd; }
+:root[data-theme="dark"] .auth-route-input,
+:root[data-theme="dark"] .account-profile-row,
+:root[data-theme="dark"] .account-cloud-summary,
+:root[data-theme="dark"] .account-route-topbar>button,
+:root[data-theme="dark"] .account-route-refresh {
+  background: #202736;
+  border-color: #374256;
+  color: #dbe2ef;
+}
+:root[data-theme="dark"] .auth-route-input input { color: #f1f4fa; }
+:root[data-theme="dark"] .account-info-list>div { border-color: #303849; }
+:root[data-theme="dark"] .account-route-signout { background: #2a2028; border-color: #553440; }
+:root[data-theme="dark"] .account-route-loading { background: #10131b; color: #a0aabd; }
+:root[data-theme="dark"] .auth-route-guest,
+:root[data-theme="dark"] .account-dashboard-footnote { border-color: #303849; color: #929db1; }
