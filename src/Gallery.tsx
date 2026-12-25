@@ -123,6 +123,7 @@ export default function Gallery() {
   const [selected, setSelected] = useState<GalleryImage | null>(null)
   const [shareLoading, setShareLoading] = useState(() => new URLSearchParams(window.location.search).has('share') && !!supabase)
   const [shareFailed, setShareFailed] = useState(() => new URLSearchParams(window.location.search).has('share') && !supabase)
+  const [shareError, setShareError] = useState('')
   const [uploadOpen, setUploadOpen] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
@@ -249,9 +250,17 @@ export default function Gallery() {
 
         if (cancelled) return
         if (error || !data?.url || typeof data.id !== 'string' || typeof data.name !== 'string') {
+          const detail = error?.message ?? (typeof data?.error === 'string' ? data.error : '')
+          const isFunctionMissing = /function.*(not found|does not exist)|404/i.test(detail)
+          const message = isFunctionMissing
+            ? 'The image-sharing service is not deployed to this Supabase project yet.'
+            : /fetch|network|failed to send|timeout/i.test(detail)
+              ? 'Could not reach the image-sharing service. Check the Supabase project URL and try again.'
+              : 'This share token was not found. It may have been revoked or created in a different Supabase project.'
+          setShareError(message)
           setShareFailed(true)
           setShareLoading(false)
-          showToast('This share link is invalid, unavailable, or has been revoked.', 3500)
+          showToast(message, 5000)
           return
         }
 
@@ -272,11 +281,16 @@ export default function Gallery() {
         setSelected(sharedImage)
         setShareFailed(false)
         setShareLoading(false)
-      } catch {
+      } catch (error) {
         if (cancelled) return
+        const detail = error instanceof Error ? error.message : ''
+        const message = /function.*(not found|does not exist)|404/i.test(detail)
+          ? 'The image-sharing service is not deployed to this Supabase project yet.'
+          : 'Could not connect to the image-sharing service. Check the Supabase configuration and try again.'
+        setShareError(message)
         setShareFailed(true)
         setShareLoading(false)
-        showToast('Could not connect to the image-sharing service. Please try again.', 3500)
+        showToast(message, 5000)
       }
     }
 
@@ -1183,8 +1197,9 @@ export default function Gallery() {
           <section className="empty-state share-state">
             <div className="empty-icon"><Link2 size={26} /></div>
             <h2>This share is unavailable</h2>
-            <p>The link may have expired or been revoked by its owner.</p>
-            <button className="upload-button" onClick={showGalleryFromShareError}>Back to gallery</button>
+            <p>{shareError || 'The link may have been revoked, or the sharing service is not configured.'}</p>
+            <button className="upload-button" onClick={() => { setShareFailed(false); setShareLoading(true); setShareError(''); window.location.reload() }}>Try again</button>
+            <button className="auth-switch" onClick={showGalleryFromShareError}>Back to gallery</button>
           </section>
         ) : (cloudLoading || (!localReady && !localFailed && images.length === 0)) ? (
           <section className="gallery-grid skeleton-grid" aria-label="Loading gallery">
