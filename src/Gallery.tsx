@@ -1237,7 +1237,7 @@ export default function Gallery() {
                       <span><strong>{user.email}</strong><small>Private, synced library</small></span>
                     </div>
                     <div className="account-menu-divider" />
-                    <button className="account-signout" role="menuitem" onClick={() => { setAccountMenuOpen(false); navigate("/account") }}>
+                    <button className="account-menu-settings" role="menuitem" onClick={() => { setAccountMenuOpen(false); navigate("/account") }}>
                       <UserRound size={16} /> Account settings
                     </button>
                     <p className="account-menu-note">Signing out removes this browser’s cloud session. Your account and uploaded images stay in Supabase.</p>
