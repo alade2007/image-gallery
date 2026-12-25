@@ -44,3 +44,62 @@
 @media(max-width:520px){.auth-route-page{padding:14px}.auth-route-card,.account-route-card{border-radius:16px}.account-route-page{padding-inline:14px}.account-route-card{margin-top:8vh}}
 
 .account-menu-settings{width:100%;min-height:40px;display:flex;align-items:center;gap:9px;padding:0 11px;border:1px solid #e7e4f5;border-radius:9px;background:#f8f7ff;color:#6252b5;font-size:12px;font-weight:700;text-align:left;margin-bottom:10px}.account-menu-settings:hover{border-color:#d4cdf2;background:#f1efff}
+
+/* Account dashboard */
+.account-route-page{display:block;min-height:100vh;padding:0 24px 56px;background:radial-gradient(ellipse at 50% 0%,#f1efff 0,transparent 42%),#f7f8fb}
+.account-route-topbar{max-width:1080px;height:76px}
+.account-route-topbar>button,.account-route-refresh{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 10px;border:1px solid #e7e9f0;border-radius:9px;background:rgba(255,255,255,.8);color:#667083;font-size:11px}
+.account-route-topbar .auth-route-brand{margin:0}
+.account-dashboard{width:min(1080px,100%);margin:28px auto 0}
+.account-dashboard-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:24px}
+.account-dashboard-heading h1{margin:8px 0 6px;color:#242a37;font-size:clamp(26px,4vw,34px);letter-spacing:-.05em}
+.account-dashboard-heading p{margin:0;color:#788192;font-size:12px}
+.account-status-pill{display:inline-flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid #dceee4;border-radius:999px;background:#f3fbf6;color:#39734b;font-size:10px;font-weight:750;white-space:nowrap}
+.account-status-pill>span{width:7px;height:7px;border-radius:50%;background:#42a66a;box-shadow:0 0 0 3px rgba(66,166,106,.12)}
+.account-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:16px}
+.account-metric-card,.account-panel{min-width:0;padding:18px;border:1px solid #e6e8ef;border-radius:15px;background:#fff;box-shadow:0 8px 26px rgba(25,31,48,.035)}
+.account-metric-top{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#737d8e;font-size:11px;font-weight:650}
+.account-metric-top i{width:32px;height:32px;display:grid;place-items:center;border-radius:10px;background:#f0edff;color:#6955ce;font-style:normal}
+.account-metric-card>strong{display:block;margin:13px 0 4px;color:#242a37;font-size:27px;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.account-metric-card>small{color:#969eac;font-size:9px}
+.account-dashboard-message{margin:0 0 14px;padding:10px 12px;border:1px solid #f0e2c9;border-radius:9px;background:#fffaf0;color:#896a32;font-size:10px}
+.account-dashboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.account-panel{padding:20px}
+.account-panel-heading{display:flex;align-items:center;gap:11px;margin-bottom:19px}
+.account-panel-icon{width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;border-radius:11px;background:#f0edff;color:#6955ce}
+.account-panel-icon.danger{background:#fff1f2;color:#bd4658}
+.account-panel-heading h2{margin:0 0 4px;color:#303747;font-size:13px;letter-spacing:-.02em}
+.account-panel-heading p{margin:0;color:#929aaa;font-size:10px}
+.account-profile-row{display:flex;align-items:center;gap:11px;min-width:0;padding:13px;border:1px solid #eceef3;border-radius:11px;background:#fbfcfe}
+.account-profile-avatar{width:38px;height:38px;flex:0 0 38px;display:grid;place-items:center;border-radius:12px;background:#e9e4ff;color:#6551c7;font-size:15px;font-weight:800}
+.account-profile-row>div{display:flex;flex:1;flex-direction:column;gap:4px;min-width:0}
+.account-profile-row>div strong{overflow:hidden;text-overflow:ellipsis;color:#394153;font-size:11px;white-space:nowrap}
+.account-profile-row>div small{color:#969eac;font-size:9px}
+.account-verified{display:inline-flex;align-items:center;gap:4px;color:#398154;font-size:9px;font-weight:750;white-space:nowrap}
+.account-info-list{display:grid;gap:0;margin-top:9px}
+.account-info-list>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 2px;border-bottom:1px solid #f0f1f5}
+.account-info-list>div:last-child{border-bottom:0}
+.account-info-list span{display:inline-flex;align-items:center;gap:7px;color:#858e9e;font-size:10px}
+.account-info-list span svg{color:#a09abf}
+.account-info-list strong{max-width:58%;overflow-wrap:anywhere;color:#465064;font-size:10px;text-align:right}
+.account-cloud-summary{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid #e9e7f5;border-radius:11px;background:#faf9ff}
+.account-cloud-symbol{width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:#eeeaff;color:#6955ce}
+.account-cloud-summary>div:last-child{display:flex;flex-direction:column;gap:5px;min-width:0}
+.account-cloud-summary strong{color:#394153;font-size:11px}
+.account-cloud-summary small{color:#858e9e;font-size:9px}
+.account-cloud-note{display:flex;align-items:flex-start;gap:8px;margin:13px 0;color:#7e8797}
+.account-cloud-note svg{flex:0 0 auto;margin-top:1px;color:#6c5bc8}
+.account-cloud-note p,.account-signout-description{margin:0;font-size:10px;line-height:1.65}
+.account-secondary-action{min-height:39px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;border:1px solid #e4e1f5;border-radius:9px;background:#f8f7ff;color:#6252b5;font-size:10px;font-weight:750}
+.account-secondary-action:hover{border-color:#d4cdf2;background:#f1efff}
+.account-password-form{display:flex;flex-direction:column;gap:9px}
+.account-password-form label{margin-top:3px;color:#687285;font-size:10px;font-weight:700}
+.account-password-form .auth-route-input{height:42px}
+.account-password-submit{width:100%;margin-top:5px}
+.account-secondary-action:disabled{opacity:.55;cursor:not-allowed}
+.account-signout-description{margin:0 0 17px;color:#858e9e}
+.account-danger-panel .account-route-signout{margin-top:0}
+.account-feedback{max-width:600px;margin:14px auto 0}
+.account-dashboard-footnote{display:flex;align-items:center;justify-content:center;gap:7px;margin:20px 0 0;color:#9aa2af;font-size:9px}
+@media(max-width:760px){.account-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.account-dashboard-grid{grid-template-columns:1fr}}
+@media(max-width:520px){.account-route-page{padding:0 14px 36px}.account-route-topbar{height:66px}.account-route-topbar>button,.account-route-refresh{padding:0 8px;font-size:10px}.account-route-topbar .auth-route-brand{font-size:15px}.account-dashboard{margin-top:22px}.account-dashboard-heading{align-items:flex-start;flex-direction:column}.account-panel{padding:16px}.account-metric-card{padding:14px}.account-metric-card>strong{font-size:24px}}
