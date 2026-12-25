@@ -1675,7 +1675,7 @@ export default function Gallery() {
           <section className="gallery-grid">
             {filtered.map((image, index) => (
               <GalleryCard
-                key={image.id}
+                key={image.owned && user ? `cloud:${user.id}:${image.id}` : `local:${image.id}`}
                 image={image}
                 index={index}
                 thumbnailCacheKey={image.owned && user ? `cloud:${user.id}:${image.id}` : `local:${image.id}`}
@@ -1962,13 +1962,14 @@ function GalleryCard({ image, index, thumbnailCacheKey, onOpen, onFavorite }: {
     if (!card || !('IntersectionObserver' in window)) {
       resolveThumbnail()
     } else {
-      observer = new IntersectionObserver((entries) => {
+      const nextObserver = new IntersectionObserver((entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          observer.disconnect()
+          nextObserver.disconnect()
           resolveThumbnail()
         }
       }, { rootMargin: '320px' })
-      observer.observe(card)
+      observer = nextObserver
+      nextObserver.observe(card)
     }
 
     return () => {
