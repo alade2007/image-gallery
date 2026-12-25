@@ -564,7 +564,7 @@ export default function Gallery() {
       window.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = previousOverflow
     }
-  }, [selected, selectedIndex, filtered, deleteTarget, shareDialog, signoutConfirmOpen, authOpen, collectionOpen, uploadOpen])
+  }, [selected, selectedIndex, filtered, deleteTarget, shareDialog, signoutConfirmOpen, authOpen, collectionOpen, uploadOpen, toggleFavorite])
 
   async function addFiles(files: FileList | File[]): Promise<boolean> {
     const incomingFiles = Array.from(files)
