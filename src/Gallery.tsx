@@ -529,7 +529,7 @@ export default function Gallery() {
   }, [user, urlRefresh, showToast])
 
   useEffect(() => {
-    if (!user || !localReady || localFailed || !supabase) return
+    if (!user || !localReady || localFailed || !supabase || renamingImageId) return
     if (localMigrationUserRef.current === user.id) return
 
     const localImages = images.filter((image) => !image.cloud)
@@ -699,7 +699,7 @@ export default function Gallery() {
         if (localMigrationUserRef.current === user.id) setLocalSyncing(false)
       }
     })()
-  }, [user, localReady, localFailed, images, localCollections, showToast])
+  }, [user, localReady, localFailed, images, localCollections, renamingImageId, showToast])
 
   const collections = useMemo(() => {
     const names = Array.from(new Set([...(user ? cloudCollections : localCollections), ...images.map((image) => image.collection).filter(Boolean)]))
