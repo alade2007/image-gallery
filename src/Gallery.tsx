@@ -1576,6 +1576,13 @@ function PreviewImage({ image, onRetry, onDimensions }: { image: GalleryImage; o
   const [failedUrl, setFailedUrl] = useState<string | null>(null)
   const failed = failedUrl === image.url
   const [retrying, setRetrying] = useState(false)
+  const frameRef = useRef<HTMLDivElement>(null)
+
+  function updateZoom(nextZoom: number) {
+    const boundedZoom = Math.min(3, Math.max(1, Math.round(nextZoom * 4) / 4))
+    setZoom(boundedZoom)
+    if (boundedZoom === 1) setPan({ x: 0, y: 0 })
+  }
 
   async function retryImage() {
     setRetrying(true)
@@ -1585,18 +1592,22 @@ function PreviewImage({ image, onRetry, onDimensions }: { image: GalleryImage; o
   }
 
   return (
-    <div className="preview-frame" onWheel={(event) => {
+    <div ref={frameRef} className={`preview-frame ${zoom > 1 ? 'is-zoomed' : ''}`} onWheel={(event) => {
       if (!loaded || failed) return
       event.preventDefault()
-      setZoom((current) => Math.min(3, Math.max(1, current + (event.deltaY < 0 ? 0.25 : -0.25))))
+      updateZoom(zoom + (event.deltaY < 0 ? 0.25 : -0.25))
     }} onPointerDown={(event) => {
-      if (zoom <= 1) return
+      if (zoom <= 1 || (event.target instanceof HTMLElement && event.target.closest('.preview-zoom-controls'))) return
       dragStart.current = { x: event.clientX, y: event.clientY, panX: pan.x, panY: pan.y }
       event.currentTarget.setPointerCapture(event.pointerId)
     }} onPointerMove={(event) => {
-      if (!dragStart.current) return
-      setPan({ x: dragStart.current.panX + event.clientX - dragStart.current.x, y: dragStart.current.panY + event.clientY - dragStart.current.y })
-    }} onPointerUp={() => { dragStart.current = null }} onPointerCancel={() => { dragStart.current = null }}>
+      if (!dragStart.current || !frameRef.current) return
+      const maxX = frameRef.current.clientWidth * (zoom - 1) / 2
+      const maxY = frameRef.current.clientHeight * (zoom - 1) / 2
+      const nextX = dragStart.current.panX + event.clientX - dragStart.current.x
+      const nextY = dragStart.current.panY + event.clientY - dragStart.current.y
+      setPan({ x: Math.min(maxX, Math.max(-maxX, nextX)), y: Math.min(maxY, Math.max(-maxY, nextY)) })
+    }} onPointerUp={() => { dragStart.current = null }} onPointerCancel={() => { dragStart.current = null }} onLostPointerCapture={() => { dragStart.current = null }}>
       {!loaded && !failed && <div className="preview-skeleton" aria-label="Loading preview"><div className="skeleton-shimmer" /></div>}
       {failed ? (
         <div className="preview-error"><ImageOff size={28} /><strong>Image unavailable</strong><span>The image link may have expired or the file could not be reached.</span><button onClick={() => void retryImage()} disabled={retrying}>{retrying ? <LoaderCircle className="spin" size={16} /> : 'Try again'}</button></div>
@@ -1615,11 +1626,12 @@ function PreviewImage({ image, onRetry, onDimensions }: { image: GalleryImage; o
         />
       )}
       {!failed && loaded && (
-        <div className="preview-zoom-controls" aria-label="Image zoom controls">
-          <button type="button" aria-label="Zoom out" title="Zoom out" disabled={zoom <= 1} onClick={() => setZoom((current) => Math.max(1, current - 0.25))}><ZoomOut size={17} /></button>
-          <span>{Math.round(zoom * 100)}%</span>
-          <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom >= 3} onClick={() => setZoom((current) => Math.min(3, current + 0.25))}><ZoomIn size={17} /></button>
-          {zoom !== 1 && <button type="button" aria-label="Reset zoom" title="Reset zoom" onClick={() => setZoom(1)}><RotateCcw size={16} /></button>}
+        <div className="preview-zoom-controls" aria-label="Image zoom controls" onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()}>
+          <button type="button" aria-label="Zoom out" title="Zoom out" disabled={zoom <= 1} onClick={() => updateZoom(zoom - 0.25)}><ZoomOut size={17} /></button>
+          <output aria-live="polite" aria-label={`Zoom level ${Math.round(zoom * 100)} percent`}>{Math.round(zoom * 100)}<small>%</small></output>
+          <button type="button" aria-label="Zoom in" title="Zoom in" disabled={zoom >= 3} onClick={() => updateZoom(zoom + 0.25)}><ZoomIn size={17} /></button>
+          <span className="preview-zoom-divider" aria-hidden="true" />
+          <button type="button" aria-label="Reset zoom" title="Reset zoom" disabled={zoom === 1} onClick={() => updateZoom(1)}><RotateCcw size={15} /></button>
         </div>
       )}
     </div>
