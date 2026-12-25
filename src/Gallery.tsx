@@ -116,6 +116,8 @@ function describeUploadError(error: unknown): { message: string; code?: string }
 
 export default function Gallery() {
   const [images, setImages] = useState<GalleryImage[]>([])
+  const imagesRef = useRef<GalleryImage[]>([])
+  imagesRef.current = images
   const [localReady, setLocalReady] = useState(false)
   const [localFailed, setLocalFailed] = useState(false)
   const [urlRefresh, setUrlRefresh] = useState(0)
@@ -664,7 +666,7 @@ export default function Gallery() {
 
         if (localMigrationUserRef.current !== user.id) return
 
-        const remainingLocal = images.filter((image) => !image.cloud && !migratedIds.has(image.id))
+        const remainingLocal = imagesRef.current.filter((image) => !image.cloud && !migratedIds.has(image.id))
         await saveLocalImages(remainingLocal)
         setImages((current) => {
           const migrated = new Set(migratedIds)
