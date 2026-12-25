@@ -1407,3 +1407,28 @@ button {
 @media (prefers-reduced-motion:reduce) {
   .image-enter, .skeleton-shimmer, .gallery-card.is-loaded img { animation:none; transition:none; }
 }
+
+
+/* Keep modal layers above the image viewer; preserve the viewer's own stack. */
+.modal-backdrop { z-index:90; }
+.modal-backdrop input:not([type="file"]),
+.modal-backdrop select,
+.modal-backdrop textarea {
+  border-color:#e1e5ed;
+  background:#fbfcfe;
+  color:#252b38;
+}
+.modal-backdrop input::placeholder,
+.modal-backdrop textarea::placeholder { color:#929aaa; }
+.modal-backdrop label { color:#596274; }
+.share-link-card > label { color:#85899a; font-size:9px; font-weight:800; letter-spacing:.13em; }
+.share-link-field input {
+  min-height:40px;
+  height:40px;
+  padding:0 10px;
+  border-color:#e6e5ed;
+  border-radius:8px;
+  background:#fff;
+  color:#55596b;
+  font-size:11px;
+}
