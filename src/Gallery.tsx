@@ -1905,6 +1905,9 @@ function GalleryCard({ image, index, onOpen, onFavorite }: {
         <img
           src={image.url}
           alt={image.name}
+          loading={index < 4 ? 'eager' : 'lazy'}
+          decoding="async"
+          fetchPriority={index < 2 ? 'high' : 'auto'}
           onLoad={() => setLoaded(true)}
           onError={() => { setFailedUrl(image.url); setLoaded(true) }}
           className={loaded ? 'loaded' : ''}
@@ -1977,6 +1980,8 @@ function PreviewImage({ image, onRetry, onDimensions }: { image: GalleryImage; o
           ref={imageRef}
           src={image.url}
           alt={image.name}
+          decoding="async"
+          fetchPriority="high"
           onLoad={(event) => {
             setLoaded(true)
             onDimensions?.(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)
