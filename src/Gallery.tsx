@@ -146,6 +146,7 @@ export default function Gallery() {
   const [deleteTarget, setDeleteTarget] = useState<GalleryImage | null>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [shareDialog, setShareDialog] = useState<{ url: string; title: string } | null>(null)
+  const [copyFeedback, setCopyFeedback] = useState<string | null>(null)
   const [previewDimensions, setPreviewDimensions] = useState<{ width: number; height: number } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const lightboxRef = useRef<HTMLElement>(null)
@@ -159,6 +160,12 @@ export default function Gallery() {
   }, [])
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), [])
+
+  useEffect(() => {
+    if (!copyFeedback) return
+    const timer = window.setTimeout(() => setCopyFeedback(null), 3600)
+    return () => window.clearTimeout(timer)
+  }, [copyFeedback])
 
   useEffect(() => {
     if (!authOpen) setAuthPasswordVisible(false)
@@ -841,8 +848,9 @@ export default function Gallery() {
     if (!shareDialog) return
     try {
       await copyTextToClipboard(shareDialog.url)
+      setCopyFeedback(shareDialog.url)
       setShareDialog(null)
-      showToast('Image link copied. Open it in another browser to test sharing.', 3500)
+      showToast('Image link copied successfully.', 2800)
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not copy the image link.', 4500)
     }
@@ -1314,6 +1322,13 @@ export default function Gallery() {
             <div className="preview-stage premium-preview-stage">
               {selectedIndex > 0 && <button className="viewer-nav viewer-prev" aria-label="Previous image" onClick={() => navigatePreview(-1)}><ChevronLeft size={21}/></button>}
               <PreviewImage key={`${selected.id}-${selected.url}`} image={selected} onRetry={() => refreshPreview(selected)} onDimensions={(width,height) => { if(width && height) setPreviewDimensions({width,height}) }}/>
+              {copyFeedback && (
+                <div className="preview-copy-confirmation" role="status" aria-live="polite">
+                  <span className="preview-copy-confirmation-icon"><CheckCircle2 size={19}/></span>
+                  <span className="preview-copy-confirmation-copy"><strong>Link copied</strong><small>{copyFeedback}</small></span>
+                  <button type="button" aria-label="Dismiss copied link confirmation" onClick={() => setCopyFeedback(null)}><X size={16}/></button>
+                </div>
+              )}
               {selectedIndex >= 0 && selectedIndex < filtered.length - 1 && <button className="viewer-nav viewer-next" aria-label="Next image" onClick={() => navigatePreview(1)}><ChevronRight size={21}/></button>}
             </div>
             <footer className="viewer-inspector">
