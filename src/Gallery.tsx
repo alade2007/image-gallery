@@ -99,6 +99,9 @@ export default function Gallery() {
   const [selected, setSelected] = useState<GalleryImage | null>(null)
   const [shareLoading, setShareLoading] = useState(() => new URLSearchParams(window.location.search).has('share') && !!supabase)
   const [shareFailed, setShareFailed] = useState(() => new URLSearchParams(window.location.search).has('share') && !supabase)
+  const [sharing, setSharing] = useState(false)
+  const [shareLink, setShareLink] = useState<{ url: string; name: string } | null>(null)
+  const [shareError, setShareError] = useState(supabase ? '' : 'This site is not connected to its image service.')
   const [uploadOpen, setUploadOpen] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState('')
@@ -215,6 +218,10 @@ export default function Gallery() {
       })
 
       if (error || !data?.url) {
+        const body = await (error as { context?: Response } | null)?.context?.json?.().catch(() => null)
+        setShareError(body?.error === 'Share not found'
+          ? 'The link may have been revoked by its owner.'
+          : `The sharing service did not respond correctly (${body?.message ?? body?.error ?? error?.message ?? 'no image returned'}).`)
         setShareFailed(true)
         showToast('This share link is invalid or has been revoked.', 3500)
         setShareLoading(false)
@@ -764,18 +771,25 @@ export default function Gallery() {
     return `${window.location.origin}${window.location.pathname}?share=${token}`
   }
 
-  async function shareImage(image: GalleryImage) {
-    const url = await createShareLink(image)
-    if (!url) return
+  // Creating a link takes network calls, after which browsers may refuse to open the
+  // share menu or write to the clipboard. Show the link and let a fresh tap do either.
+  async function openShare(image: GalleryImage) {
+    if (sharing) return
+    setSharing(true)
+    const url = await createShareLink(image).catch(() => {
+      showToast('Could not create a share link. Check your connection and try again.', 3500)
+      return null
+    })
+    setSharing(false)
+    if (url) setShareLink({ url, name: image.name })
+  }
 
+  async function copyLink(url: string) {
     try {
-      if (navigator.share) await navigator.share({ title: image.name, url })
-      else {
-        await navigator.clipboard.writeText(url)
-        showToast('Share link copied', 2600)
-      }
+      await navigator.clipboard.writeText(url)
+      showToast('Share link copied', 2600)
     } catch {
-      // Native share sheets can be dismissed without an error requiring action.
+      showToast('Could not copy. Select the link and copy it yourself.', 4000)
     }
   }
 
@@ -796,17 +810,6 @@ export default function Gallery() {
     setImages((current) => current.map((item) => item.id === image.id ? updated : item))
     setSelected(updated)
     showToast('Share link revoked. Previously opened image URLs may remain valid for up to one minute.', 4500)
-  }
-
-  async function copyShareLink(image: GalleryImage) {
-    const url = await createShareLink(image)
-    if (!url) return
-    try {
-      await navigator.clipboard.writeText(url)
-      showToast('Share link copied', 2600)
-    } catch {
-      showToast('Clipboard access is unavailable in this browser.', 3000)
-    }
   }
 
   async function deleteImage(id: string) {
@@ -1116,7 +1119,7 @@ export default function Gallery() {
           <section className="empty-state share-state">
             <div className="empty-icon"><Link2 size={26} /></div>
             <h2>This share is unavailable</h2>
-            <p>The link may have expired or been revoked by its owner.</p>
+            <p>{shareError}</p>
             <button className="upload-button" onClick={showGalleryFromShareError}>Back to gallery</button>
           </section>
         ) : (cloudLoading || (!localReady && !localFailed && images.length === 0)) ? (
@@ -1216,6 +1219,22 @@ export default function Gallery() {
         </div>
       )}
 
+      {shareLink && (
+        <div className="share-backdrop" onClick={() => setShareLink(null)}>
+          <div className="share-dialog" role="dialog" aria-modal="true" aria-label="Share link" onClick={(event) => event.stopPropagation()}>
+            <h2>Share this image</h2>
+            <p>Anyone with this link can view it until you revoke it.</p>
+            <input readOnly value={shareLink.url} aria-label="Share link" onFocus={(event) => event.target.select()} />
+            {/^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) && <p>This is a localhost link, so it only opens on this computer.</p>}
+            <div>
+              <button onClick={() => void copyLink(shareLink.url)}><Link2 size={16} /> Copy link</button>
+              {'share' in navigator && <button onClick={() => void navigator.share({ title: shareLink.name, url: shareLink.url }).catch(() => {})}><Share2 size={16} /> Send…</button>}
+              <button onClick={() => setShareLink(null)}>Done</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {selected && (
         <div className="lightbox-backdrop" onMouseDown={() => setSelected(null)} onTouchStart={(event) => {
             event.currentTarget.dataset.touchStartX = String(event.touches[0]?.clientX ?? 0)
@@ -1258,8 +1277,7 @@ export default function Gallery() {
                 <button aria-label="Download image" title="Download image" onClick={() => void downloadImage(selected)}><Download size={17} /><span>Download</span></button>
                 {(selected.owned || !selected.cloud) && <button aria-label={selected.favorite ? 'Remove from favorites' : 'Add to favorites'} title={selected.favorite ? 'Remove from favorites' : 'Add to favorites'} onClick={() => void toggleFavorite(selected.id)} className={selected.favorite ? 'active' : ''}><Heart size={17} fill={selected.favorite ? 'currentColor' : 'none'} /><span>Favorite</span></button>}
                 {!selected.cloud && <button aria-label="Save this image to cloud" title="Save this image to cloud" onClick={() => void syncLocalImageToCloud(selected)}><Upload size={17} /><span>Save to cloud</span></button>}
-                {selected.owned && <button aria-label="Share image" title="Share image" onClick={() => void shareImage(selected)}><Share2 size={17} /><span>Share</span></button>}
-                {selected.owned && <button aria-label="Copy share link" title="Copy share link" onClick={() => void copyShareLink(selected)}><Link2 size={17} /><span>Copy link</span></button>}
+                {selected.owned && <button aria-label="Share image" title="Share image" onClick={() => void openShare(selected)} disabled={sharing}><Share2 size={17} /><span>{sharing ? 'Creating…' : 'Share'}</span></button>}
                 {selected.owned && selected.isPublic && <button className="revoke-share" aria-label="Revoke share link" title="Revoke share link" onClick={() => void revokeShare(selected)}><X size={17} /><span>Revoke</span></button>}
                 {(selected.owned || !selected.cloud) && <button className="delete" aria-label="Delete image" title="Delete image" onClick={() => void deleteImage(selected.id)}><Trash2 size={17} /><span>Delete</span></button>}
               </div>
