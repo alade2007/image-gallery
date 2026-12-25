@@ -156,3 +156,31 @@
 .auth-route-card { position: relative; }
 .auth-theme-toggle { position: absolute; top: 18px; right: 18px; }
 :root[data-theme="dark"] .auth-route-card .auth-theme-toggle .icon-button { background: #202736; border-color: #374256; color: #e6d58c; }
+
+
+/* Account and authentication semantic palette */
+:root[data-theme="light"] .auth-route-page,
+:root[data-theme="light"] .account-route-page { color: #202535; background: #F7F8FC; }
+:root[data-theme="light"] .auth-route-card,
+:root[data-theme="light"] .account-route-card,
+:root[data-theme="light"] .account-metric-card,
+:root[data-theme="light"] .account-panel { background: #FFFFFF; border-color: #E6E9F0; }
+:root[data-theme="light"] .auth-route-brand,
+:root[data-theme="light"] .auth-route-heading h1,
+:root[data-theme="light"] .account-dashboard-heading h1 { color: #202535; }
+:root[data-theme="light"] .auth-route-input,
+:root[data-theme="light"] .account-profile-row,
+:root[data-theme="light"] .account-cloud-summary { background: #F7F8FC; border-color: #E6E9F0; color: #202535; }
+:root[data-theme="dark"] .account-status-pill { background: #18352D; border-color: #285B49; color: #70D6A9; }
+:root[data-theme="dark"] .account-status-pill>span { background: #42C995; }
+:root[data-theme="dark"] .account-dashboard-message { background: #382F1D; border-color: #66512B; color: #F0C96A; }
+:root[data-theme="dark"] .account-verified { color: #70D6A9; }
+:root[data-theme="dark"] .account-panel-icon { background: #302B4B; color: #B0A1FF; }
+:root[data-theme="dark"] .account-panel-icon.danger { background: #3A222B; color: #FF8798; }
+:root[data-theme="dark"] .account-profile-avatar { background: #302B4B; color: #C4B9FF; }
+:root[data-theme="dark"] .account-cloud-symbol { background: #302B4B; color: #B0A1FF; }
+:root[data-theme="dark"] .account-secondary-action { background: #302B4B; border-color: #49416F; color: #C4B9FF; }
+:root[data-theme="dark"] .account-secondary-action:hover { background: #3A345B; border-color: #665B9A; }
+:root[data-theme="dark"] .account-password-form label { color: #A0AABD; }
+:root[data-theme="dark"] .account-info-list span svg { color: #A99AFF; }
+:root[data-theme="dark"] .account-cloud-note svg { color: #A99AFF; }
