@@ -1209,7 +1209,7 @@ button {
   overflow-wrap:anywhere;
   animation:toast-enter .2s ease-out both;
 }
-.toast svg { flex:0 0 auto; color:#83d8a0; }
+.toast svg { flex:0 0 auto; color:#a99aff; }
 @keyframes toast-enter { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
 
 .signout-modal {
