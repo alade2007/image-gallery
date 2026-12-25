@@ -14,6 +14,41 @@
 .auth-route-input:focus-within{border-color:#8b7be0;box-shadow:0 0 0 3px rgba(112,91,216,.1)}
 .auth-route-input input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#282e3b;font:inherit;font-size:12px}
 .auth-route-input button{display:grid;place-items:center;border:0;background:transparent;color:#818a9b}
+.auth-route-input > button {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  appearance: none;
+  background: transparent;
+  color: #7b8496;
+  cursor: pointer;
+  transition: color .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.auth-route-input > button:hover {
+  border-color: #e6e1fb;
+  background: #f1efff;
+  color: #6552c7;
+}
+.auth-route-input > button:active { transform: scale(.94); }
+.auth-route-input > button:focus-visible {
+  outline: none;
+  border-color: #8b7be0;
+  box-shadow: 0 0 0 3px rgba(112,91,216,.14);
+}
+.auth-route-input > button svg { display: block; }
+:root[data-theme="dark"] .auth-route-input > button { color: #a0aabd; }
+:root[data-theme="dark"] .auth-route-input > button:hover {
+  border-color: #49416f;
+  background: #302b4b;
+  color: #c4b9ff;
+}
+:root[data-theme="dark"] .auth-route-input > button:focus-visible {
+  border-color: #a99aff;
+  box-shadow: 0 0 0 3px rgba(169,154,255,.18);
+}
 .auth-route-submit{height:47px;display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;border:1px solid #6752ce;border-radius:10px;background:linear-gradient(135deg,#7966df,#5c49c4);color:#fff;font-size:12px;font-weight:750}
 .auth-route-submit:disabled{opacity:.6;cursor:wait}
 .auth-route-switch{margin:19px 0 0;color:#788192;font-size:11px;text-align:center}
