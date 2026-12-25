@@ -1087,6 +1087,7 @@ button {
 .auth-modal header button { flex: 0 0 40px; }
 .dropzone {
   box-sizing: border-box;
+  height: auto;
   min-height: clamp(190px, 28vh, 270px);
   padding: clamp(20px, 4vw, 34px);
   display: flex;
@@ -1465,3 +1466,5 @@ button {
   .auth-modal { width:100%; max-height:calc(100dvh - 28px); border-radius:17px; }
   .auth-modal header { margin-bottom:18px; }
 }
+
+.skeleton-grid .gallery-skeleton { pointer-events:none; }
