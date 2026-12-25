@@ -147,12 +147,17 @@ export default function Gallery() {
   const [deleting, setDeleting] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [shareDialog, setShareDialog] = useState<{ url: string; title: string } | null>(null)
-  const [copyFeedback, setCopyFeedback] = useState<string | null>(null)
-  const [previewDimensions, setPreviewDimensions] = useState<{ width: number; height: number } | null>(null)
+  const [copyFeedback, setCopyFeedback] = useState<{ imageId: string; url: string } | null>(null)
+  const [previewDimensions, setPreviewDimensions] = useState<{ imageId: string; width: number; height: number } | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const lightboxRef = useRef<HTMLElement>(null)
   const accountMenuRef = useRef<HTMLDivElement>(null)
   const toastTimer = useRef<number | undefined>(undefined)
+
+  const closeAuthModal = () => {
+    setAuthOpen(false)
+    setAuthPasswordVisible(false)
+  }
 
   const showToast = useCallback((message: string, duration = 3000) => {
     window.clearTimeout(toastTimer.current)
@@ -168,13 +173,6 @@ export default function Gallery() {
     return () => window.clearTimeout(timer)
   }, [copyFeedback])
 
-  useEffect(() => {
-    setCopyFeedback(null)
-  }, [selected?.id])
-
-  useEffect(() => {
-    if (!authOpen) setAuthPasswordVisible(false)
-  }, [authOpen])
 
   useEffect(() => {
     const closeTopmostLayer = (event: KeyboardEvent) => {
@@ -523,8 +521,6 @@ export default function Gallery() {
   }, [selected])
 
   const selectedIndex = selected ? filtered.findIndex((image) => image.id === selected.id) : -1
-
-  useEffect(() => setPreviewDimensions(null), [selected?.id])
 
   useEffect(() => {
     const syncFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement))
@@ -884,7 +880,7 @@ export default function Gallery() {
     if (!shareDialog) return
     try {
       await copyTextToClipboard(shareDialog.url)
-      setCopyFeedback(shareDialog.url)
+      setCopyFeedback({ imageId: selected?.id ?? '', url: shareDialog.url })
       setShareDialog(null)
       showToast('Image link copied successfully.', 2800)
     } catch (error) {
@@ -982,7 +978,7 @@ export default function Gallery() {
     }
   }
 
-  async function toggleFavorite(id: string) {
+  const toggleFavorite = useCallback(async (id: string) => {
     const target = images.find((image) => image.id === id)
     if (!target) return
     const nextFavorite = !target.favorite
@@ -997,7 +993,7 @@ export default function Gallery() {
 
     setImages((current) => current.map((image) => image.id === id ? { ...image, favorite: nextFavorite } : image))
     setSelected((current) => current?.id === id ? { ...current, favorite: nextFavorite } : current)
-  }
+  }, [images, supabase, user, showToast])
 
   async function moveImageToCollection(image: GalleryImage, nextCollection: string) {
     if (image.collection === nextCollection) return
@@ -1373,11 +1369,11 @@ export default function Gallery() {
             </header>
             <div className="preview-stage premium-preview-stage">
               {selectedIndex > 0 && <button className="viewer-nav viewer-prev" aria-label="Previous image" onClick={() => navigatePreview(-1)}><ChevronLeft size={21}/></button>}
-              <PreviewImage key={`${selected.id}-${selected.url}`} image={selected} onRetry={() => refreshPreview(selected)} onDimensions={(width,height) => { if(width && height) setPreviewDimensions({width,height}) }}/>
-              {copyFeedback && (
+              <PreviewImage key={`${selected.id}-${selected.url}`} image={selected} onRetry={() => refreshPreview(selected)} onDimensions={(width,height) => { if(width && height) setPreviewDimensions({imageId: selected.id, width, height}) }}/>
+              {copyFeedback && selected?.id === copyFeedback.imageId && (
                 <div className="preview-copy-confirmation" role="status" aria-live="polite">
                   <span className="preview-copy-confirmation-icon"><CheckCircle2 size={19}/></span>
-                  <span className="preview-copy-confirmation-copy"><strong>Link copied</strong><small>{copyFeedback}</small></span>
+                  <span className="preview-copy-confirmation-copy"><strong>Link copied</strong><small>{copyFeedback.url}</small></span>
                   <button type="button" aria-label="Dismiss copied link confirmation" onClick={() => setCopyFeedback(null)}><X size={16}/></button>
                 </div>
               )}
@@ -1437,14 +1433,14 @@ export default function Gallery() {
       )}
 
       {authOpen && (
-        <div className="modal-backdrop" onMouseDown={() => setAuthOpen(false)}>
+        <div className="modal-backdrop" onMouseDown={closeAuthModal}>
           <section className="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" onMouseDown={(event) => event.stopPropagation()}>
             <header>
               <div>
                 <h2 id="auth-title">{authMode === 'signup' ? 'Create account' : 'Welcome back'}</h2>
                 <p>Sign in to upload and sync images across devices.</p>
               </div>
-              <button aria-label="Close" onClick={() => setAuthOpen(false)}><X size={18} /></button>
+              <button aria-label="Close" onClick={closeAuthModal}><X size={18} /></button>
             </header>
             <form onSubmit={(event) => void submitAuth(event)}>
               <label>Email<input type="email" value={authEmail} onChange={(event) => setAuthEmail(event.target.value)} required autoComplete="email" /></label>
