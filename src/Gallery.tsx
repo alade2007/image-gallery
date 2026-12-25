@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, FormEvent } from 'react'
 import type { User } from '@supabase/supabase-js'
 import { Check, CheckCircle2, ChevronDown, Download, Eye, EyeOff, FolderPlus, Grid2X2, Heart, ImageOff, ImagePlus, Info, Link2, LoaderCircle, LogOut, Search, Share2, Trash2, Upload, UserRound, X, ChevronLeft, ChevronRight, ZoomIn, ZoomOut, RotateCcw, Maximize2, Minimize2, Pencil } from 'lucide-react'
@@ -117,7 +117,6 @@ function describeUploadError(error: unknown): { message: string; code?: string }
 export default function Gallery() {
   const [images, setImages] = useState<GalleryImage[]>([])
   const imagesRef = useRef<GalleryImage[]>([])
-  imagesRef.current = images
   const [localReady, setLocalReady] = useState(false)
   const [localFailed, setLocalFailed] = useState(false)
   const [urlRefresh, setUrlRefresh] = useState(0)
@@ -165,6 +164,10 @@ export default function Gallery() {
   const storageMenuRef = useRef<HTMLDivElement>(null)
   const localMigrationUserRef = useRef<string | null>(null)
   const toastTimer = useRef<number | undefined>(undefined)
+
+  useEffect(() => {
+    imagesRef.current = images
+  }, [images])
 
   const closeAuthModal = () => {
     setAuthOpen(false)
@@ -540,7 +543,7 @@ export default function Gallery() {
 
     const client = supabase
     localMigrationUserRef.current = user.id
-    setLocalSyncing(true)
+    startTransition(() => setLocalSyncing(true))
 
     void (async () => {
       const migratedIds = new Set<string>()
