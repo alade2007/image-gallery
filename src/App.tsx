@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { AuthProvider, useAuth } from './auth/AuthProvider'
+import { AuthProvider } from './auth/AuthProvider'
+import { useAuth } from './auth/useAuth'
 import ProtectedRoute from './components/ProtectedRoute'
 import { LoginPage, AccountPage } from './pages/AuthRoutes'
 import Gallery from './Gallery'
