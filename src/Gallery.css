@@ -1468,3 +1468,132 @@ button {
 }
 
 .skeleton-grid .gallery-skeleton { pointer-events:none; }
+
+
+/* Preview interaction refinement: zoom dock, pan affordance, and image navigation */
+.premium-preview-stage .preview-frame {
+  isolation: isolate;
+  touch-action: pan-y;
+}
+.premium-preview-stage .preview-frame.is-zoomed {
+  cursor: grab;
+  touch-action: none;
+}
+.premium-preview-stage .preview-frame.is-zoomed:active { cursor: grabbing; }
+.premium-preview-stage .preview-frame > img {
+  user-select: none;
+  -webkit-user-drag: none;
+  will-change: transform;
+}
+.premium-preview-stage .preview-zoom-controls {
+  left: 50%;
+  bottom: clamp(12px, 2.2%, 22px);
+  height: 48px;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 14px;
+  background: rgba(18,22,31,.94);
+  box-shadow: 0 12px 34px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.06);
+  backdrop-filter: blur(18px) saturate(130%);
+}
+.premium-preview-stage .preview-zoom-controls button {
+  width: 36px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: #e7e9f2;
+  transition: background .16s ease, border-color .16s ease, color .16s ease, transform .16s ease;
+}
+.premium-preview-stage .preview-zoom-controls button:hover:not(:disabled) {
+  border-color: rgba(164,148,255,.28);
+  background: rgba(132,111,235,.2);
+  color: #fff;
+}
+.premium-preview-stage .preview-zoom-controls button:active:not(:disabled) { transform: scale(.94); }
+.premium-preview-stage .preview-zoom-controls button:disabled {
+  opacity: .3;
+  cursor: not-allowed;
+}
+.premium-preview-stage .preview-zoom-controls output {
+  min-width: 58px;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 1px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+}
+.premium-preview-stage .preview-zoom-controls output small {
+  color: #9299aa;
+  font-size: 9px;
+  font-weight: 650;
+}
+.preview-zoom-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: rgba(255,255,255,.13);
+}
+.premium-preview-stage .viewer-nav {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  width: 48px;
+  height: 64px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 15px;
+  background: rgba(17,21,30,.78);
+  color: #f4f2ff;
+  box-shadow: 0 10px 28px rgba(0,0,0,.28);
+  backdrop-filter: blur(14px);
+  transform: translateY(-50%);
+  transition: background .18s ease, border-color .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.premium-preview-stage .viewer-prev { left: 12px; }
+.premium-preview-stage .viewer-next { right: 12px; }
+.premium-preview-stage .viewer-nav:hover {
+  border-color: rgba(169,151,255,.55);
+  background: linear-gradient(145deg, rgba(119,98,219,.96), rgba(77,62,157,.96));
+  color: #fff;
+  box-shadow: 0 12px 32px rgba(79,61,174,.34);
+  transform: translateY(-50%) scale(1.04);
+}
+.premium-preview-stage .viewer-nav:active { transform: translateY(-50%) scale(.96); }
+.premium-preview-stage .viewer-nav:focus-visible,
+.premium-preview-stage .preview-zoom-controls button:focus-visible {
+  outline: 2px solid #b8aaff;
+  outline-offset: 3px;
+}
+.premium-preview-stage .viewer-nav svg { width: 22px; height: 22px; stroke-width: 2.2; }
+@media (max-width: 700px) {
+  .premium-preview-stage .preview-zoom-controls {
+    bottom: 12px;
+    height: 46px;
+    border-radius: 13px;
+  }
+  .premium-preview-stage .preview-zoom-controls button { width: 34px; height: 34px; }
+  .premium-preview-stage .viewer-nav {
+    width: 36px;
+    height: 54px;
+    border-radius: 12px;
+    background: rgba(17,21,30,.9);
+  }
+  .premium-preview-stage .viewer-prev { left: 4px; }
+  .premium-preview-stage .viewer-next { right: 4px; }
+}
+@media (max-width: 380px) {
+  .premium-preview-stage .preview-zoom-controls { gap: 2px; padding: 4px; }
+  .premium-preview-stage .preview-zoom-controls button { width: 31px; height: 33px; }
+  .premium-preview-stage .preview-zoom-controls output { min-width: 48px; }
+  .premium-preview-stage .viewer-nav { width: 32px; height: 48px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .premium-preview-stage .preview-zoom-controls button,
+  .premium-preview-stage .viewer-nav { transition: none; }
+}
